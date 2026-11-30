@@ -61,11 +61,6 @@
 				</div>
 			{/each}
 		</dl>
-		<p>
-			The model's own yields are never shown in tonnes per hectare: the model is not calibrated to
-			the statistics, so its levels are not comparable with them. What can be compared is which years
-			were better or worse than usual.
-		</p>
 	</section>
 
 	<section class="space-y-3 text-sm text-muted-foreground">
@@ -94,8 +89,8 @@
 		</p>
 		<p>
 			<span class="font-medium text-foreground">Yield anomalies.</span>
-			{SECTION_HELP.anomalies} Agreement figures based on fewer than {CAUTION_AGREEMENT_YEARS} years
-			are marked to read with caution: a few unusual years can then decide the result.
+			{SECTION_HELP.anomalies} Agreement from fewer than {CAUTION_AGREEMENT_YEARS} years is marked:
+			read it with caution.
 		</p>
 		<p>
 			<span class="font-medium text-foreground">Skill (R²).</span>
@@ -116,9 +111,8 @@
 		<p>
 			A blank area has no statistics for the crop at all, or the model grows less than 500 hectares
 			of it there. A hatched area reports the crop, but not in the selected year. Country totals from
-			HarvestStat are shown only for years in which the reporting regions hold at least
-			{Math.round(100 * MIN_COUNTRY_COVERAGE)}% of the crop's area, so a year reported by a handful
-			of regions is not mistaken for a national figure.
+			HarvestStat are shown only for years whose reporting regions hold at least
+			{Math.round(100 * MIN_COUNTRY_COVERAGE)}% of the crop's area.
 		</p>
 	</section>
 </div>
