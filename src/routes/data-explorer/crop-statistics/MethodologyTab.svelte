@@ -62,10 +62,10 @@
 		<p>
 			National totals from HarvestStat add up the regions reporting that year. They are shown only
 			for years in which those regions hold at least {Math.round(100 * MIN_COUNTRY_COVERAGE)}% of the
-			crop's harvested area in the SPAM 2017 crop map, so a year reported by a few regions is not
-			read as a national figure. Weighting regions by the crop's area rather than by their land area
-			matters. For example, in Kenya the five largest counties cover almost half of the country but grow under 1%
-			of its maize.
+			crop's harvested area, each region weighted by its average harvested area in HarvestStat, so a
+			year reported by a few regions is not read as a national figure. Weighting regions by the
+			crop's area rather than by their land area matters. For example, in Kenya the five largest
+			counties cover almost half of the country but grow under 1% of its maize.
 		</p>
 	</section>
 

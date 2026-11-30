@@ -309,9 +309,9 @@ export const MIN_AGREEMENT_YEARS = 10;
 export const CAUTION_AGREEMENT_YEARS = 20;
 
 // HarvestStat country totals are published only for years whose reporting
-// regions hold this share of the crop's area (MIN_COUNTRY_COVERAGE in
+// regions hold this share of the crop's HarvestStat area (MIN_COUNTRY_COVERAGE in
 // lpjml-analysis run_crop_yield_history.py); quoted in the panel and the guide.
-export const MIN_COUNTRY_COVERAGE = 0.75;
+export const MIN_COUNTRY_COVERAGE = 0.7;
 
 /** "13 years", flagged when too few to read much into. */
 export function describeOverlap(years) {
