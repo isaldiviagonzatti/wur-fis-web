@@ -89,10 +89,13 @@
 			nitrogen deposition only.
 		</p>
 		<p>
-			The model is not calibrated to reported yields, so its yields are never shown in tonnes per
-			hectare. For an area, the model's production is summed over the area's crop land and divided
-			by its crop area. Areas where the model grows less than 500 hectares of a crop have no model
-			values.
+			The model is not calibrated to reported yields. To show it in tonnes per hectare, its yields
+			are multiplied by one fixed factor per country and crop: the FAOSTAT average yield over the
+			period divided by the model's. Its level then matches FAOSTAT by construction, while its
+			year-to-year swings and its trend are untouched. Crops FAOSTAT does not report for a country
+			are not shown. For an area, the model's production is summed over the area's crop land and
+			divided by its crop area. Areas where the model grows less than 500 hectares of a crop have
+			no model values.
 		</p>
 	</section>
 
@@ -122,7 +125,8 @@
 			more fertiliser or changes in where a crop is grown. These act slowly, so each series has its
 			long-term trend removed first: a straight line or a gentle curve (a second-order polynomial),
 			whichever fits significantly better, or simply the average when neither does. What remains is
-			divided by its own standard deviation, so it is measured in typical year-to-year swings.
+			expressed as a share of the trend, so a year 20% below its trend reads −20% whatever the
+			yield level of the place, and the model's anomalies do not depend on its scaling.
 		</p>
 		<p>
 			The model can have a trend too, even with its crop map and management fixed: rising CO2 makes
@@ -140,6 +144,13 @@
 			years both have. It is computed only with at least {MIN_AGREEMENT_YEARS} shared years, and is
 			marked to read with caution below {CAUTION_AGREEMENT_YEARS}. For a grid cell, which has no
 			statistics of its own, the cell is compared with the region it lies in.
+		</p>
+		<p>
+			The correlation ignores how large the swings are. Skill (R², the Nash–Sutcliffe efficiency)
+			does not: it is one minus the squared differences between the model's and the statistics'
+			anomalies, relative to the statistics' own variation. It is 1 for a perfect match, 0 when the
+			model does no better than assuming an average year every year, and negative when it does
+			worse, for instance because its swings are much larger than the reported ones.
 		</p>
 		<p>
 			As a check that the results do not hinge on how trends are removed, the comparison was repeated

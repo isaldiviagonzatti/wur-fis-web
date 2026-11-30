@@ -3,10 +3,12 @@
  * colours for the crop-yields page.
  *
  * Reported statistics come from HarvestStat (admin 1, summed to country) and
- * FAO (country). The model is LPJmL forced with ERA5-Land, and only its
- * standardised anomalies are published: its absolute yields diverge from the
- * statistics by design. Every anomaly is the detrended value divided by its
- * own standard deviation, so model and statistics share one unitless scale.
+ * FAO (country). The model is LPJmL forced with ERA5-Land. It is not calibrated,
+ * so its yields are scaled to FAO's national mean with one factor per country
+ * and crop: its level matches FAO by construction, while
+ * its year-to-year swings and trend are its own. Every anomaly is a fraction of
+ * its own series' trend (−0.2 is 20% below), so model and statistics share one
+ * scale without hiding differences in how large their swings are.
  *
  * Zone and grid payloads align every series to the catalog's years, so a year
  * is an index shared by the map, the slider and the charts.
@@ -83,8 +85,8 @@ export const LEVEL_LABELS = { grid: 'Grid cells', admin1: 'Admin 1', country: 'C
 // Brown below the trend, teal above: the forecast's percentile scale, so the
 // same colour means "worse than usual" on both pages.
 export const ANOMALY_COLORS = PERCENTILE_COLORS;
-export const ANOMALY_STOPS = [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2];
-export const ANOMALY_LEGEND_LABELS = ['−2', '', '−1', '', '0', '', '+1', '', '+2'];
+export const ANOMALY_STOPS = [-0.5, -0.375, -0.25, -0.125, 0, 0.125, 0.25, 0.375, 0.5];
+export const ANOMALY_LEGEND_LABELS = ['−50%', '', '−25%', '', '0', '', '+25%', '', '+50%'];
 
 // ColorBrewer PRGn: purple where model and statistics move in opposite
 // directions, green where they move together. Kept apart from the anomaly
@@ -364,6 +366,17 @@ export function formatVariableValue(variable, value) {
 	if (!Number.isFinite(value)) return '—';
 	const spec = VARIABLES[variable];
 	if (spec.kind === 'agreement') return `r = ${value.toFixed(2)}`;
-	if (spec.kind === 'anomaly') return `${value > 0 ? '+' : ''}${value.toFixed(1)} SD`;
+	if (spec.kind === 'anomaly') return formatPercent(value);
 	return `${formatCompact(value)} ${spec.unit}`;
+}
+
+/** A fraction of trend as a signed percentage: -0.123 as "−12%". */
+export function formatPercent(value) {
+	const percent = Math.round(value * 100);
+	return `${percent > 0 ? '+' : percent < 0 ? '−' : ''}${Math.abs(percent)}%`;
+}
+
+/** R², unbounded below; anything under −1 says only "far worse than the average year". */
+export function formatSkill(value) {
+	return value < -1 ? '< −1' : value.toFixed(2);
 }

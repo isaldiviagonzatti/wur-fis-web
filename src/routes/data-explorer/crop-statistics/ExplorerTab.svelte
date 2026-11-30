@@ -3,9 +3,9 @@
   how well the model reproduces the year-to-year ups and downs of yield.
 
   Statistics are drawn per area: HarvestStat for admin-1 units, FAOSTAT for
-  countries. The model (LPJmL forced with ERA5-Land) is shown only as anomalies
-  from its own trend, per grid cell or aggregated to the same areas, because its
-  absolute yields are not comparable with the statistics.
+  countries. The model (LPJmL forced with ERA5-Land) is shown per grid cell as
+  anomalies from its own trend, and for areas also as yield scaled to the
+  FAOSTAT national level, since it is not calibrated.
 
   The year slider drives the map; the details panel always shows the whole period
   with the chosen year marked. Selection follows the forecast page: the clicked
@@ -227,7 +227,7 @@
 		if (spec.kind === 'anomaly') {
 			return {
 				title: spec.source === 'model' ? 'Model yield anomaly' : 'Reported yield anomaly',
-				subtitle: 'Standard deviations from the trend; brown is a poor year, teal a good one',
+				subtitle: 'Share of the trend; brown is a poor year, teal a good one',
 				help: LEGEND_HELP.anomaly,
 				colors: ANOMALY_COLORS,
 				labels: ANOMALY_LEGEND_LABELS,

@@ -86,13 +86,20 @@
 	<section class="space-y-3 text-sm text-muted-foreground">
 		<h2 class="text-base font-semibold text-foreground">Reading the panel</h2>
 		<p>
-			<span class="font-medium text-foreground">Reported values.</span>
+			The chart switches between values and anomalies with the buttons above it.
+		</p>
+		<p>
+			<span class="font-medium text-foreground">Values.</span>
 			{SECTION_HELP.reported}
 		</p>
 		<p>
 			<span class="font-medium text-foreground">Yield anomalies.</span>
 			{SECTION_HELP.anomalies} Agreement figures based on fewer than {CAUTION_AGREEMENT_YEARS} years
 			are marked to read with caution: a few unusual years can then decide the result.
+		</p>
+		<p>
+			<span class="font-medium text-foreground">Skill (R²).</span>
+			{LEGEND_HELP.skill}
 		</p>
 		<p>
 			<span class="font-medium text-foreground">Crops grown here.</span>

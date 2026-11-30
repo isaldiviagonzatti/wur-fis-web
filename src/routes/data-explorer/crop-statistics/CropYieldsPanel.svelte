@@ -2,14 +2,12 @@
   CropYieldsPanel — what the map says about the selected place, beside or below
   the map. Laid out by the width of its container (MapToolLayout), not the screen.
 
-  For an area: the reported series with its trend, the year-to-year anomalies of
-  model and statistics on one scale, and the crop mix. For a grid cell, which
-  has no statistics of its own: the cell's model anomalies against the reported
-  anomalies of its province, and the model's crop mix in the cell.
-
-  Reported values and anomalies sit in separate charts because they are in
-  different units; the anomaly chart is the comparison, the reported chart is
-  what the anomalies were taken from.
+  For an area: one chart switching between the values (reported, and the model's
+  yield scaled to the FAOSTAT level, with their trends) and the anomalies of
+  model and statistics as a share of their own trends, plus the crop mix. For a
+  grid cell, which has no statistics of its own: the cell's model anomalies
+  against the reported anomalies of its province, and the model's crop mix in
+  the cell.
 -->
 <script>
 	import CropMixBars from '$lib/components/CropMixBars.svelte';
@@ -24,6 +22,8 @@
 		correlation,
 		describeOverlap,
 		formatCompact,
+		formatPercent,
+		formatSkill,
 		formatVariableValue,
 		reportedSource,
 		seriesColors
@@ -70,23 +70,32 @@
 	const fieldLabel = $derived({ yield: 'yield', area: 'harvested area', production: 'production' }[field]);
 	const fieldUnit = $derived(VARIABLES[field].unit);
 
-	const reportedSeries = $derived.by(() => {
+	// Which view the chart shows; a cell has no values of its own, only anomalies.
+	let view = $state('values');
+	const showModelValues = $derived(field === 'yield' && Boolean(zone?.series.model));
+
+	const valueSeries = $derived.by(() => {
 		if (!zone) return [];
-		return REPORTED_ORDER.filter((source) => zone.series[source]).flatMap((source) => {
+		const sources = REPORTED_ORDER.filter((source) => zone.series[source]);
+		if (showModelValues) sources.push('model');
+		return sources.flatMap((source) => {
 			const block = zone.series[source];
-			const line = {
-				key: source,
-				label: SOURCE_LABELS[source],
-				color: colors[source],
-				values: block[field]
-			};
+			const label = source === 'model' ? `${SOURCE_LABELS.model} (scaled)` : SOURCE_LABELS[source];
+			const line = { key: source, label, color: colors[source], values: block[field] };
 			if (field !== 'yield') return [line];
 			return [
 				line,
-				{ key: `${source}-trend`, label: `${SOURCE_LABELS[source]} trend`, color: colors[source], values: block.trend, dashed: true }
+				{ key: `${source}-trend`, label: `${label} trend`, color: colors[source], values: block.trend, dashed: true }
 			];
 		});
 	});
+	const hasValues = $derived(!cell && valueSeries.length > 0);
+	const activeView = $derived(hasValues ? view : 'anomalies');
+	const viewOptions = $derived([
+		{ value: 'values', label: `${field === 'yield' ? 'Yield' : fieldLabel[0].toUpperCase() + fieldLabel.slice(1)} (${fieldUnit})` },
+		{ value: 'anomalies', label: 'Yield anomaly (%)' }
+	]);
+
 
 	const anomalySeries = $derived.by(() => {
 		if (cell) {
@@ -146,10 +155,13 @@
 		]) {
 			const entry = zone.agreement?.[comparison];
 			if (entry) {
+				const hasSkill = Number.isFinite(entry.r2);
 				items.push({
 					label,
-					help: LEGEND_HELP.agreement,
-					value: formatVariableValue('agreement', entry.r),
+					help: hasSkill ? `${LEGEND_HELP.agreement} ${LEGEND_HELP.skill}` : LEGEND_HELP.agreement,
+					value: hasSkill
+						? `${formatVariableValue('agreement', entry.r)}, R² = ${formatSkill(entry.r2)}`
+						: formatVariableValue('agreement', entry.r),
 					detail: describeOverlap(entry.n)
 				});
 			}
@@ -161,7 +173,6 @@
 	});
 
 	const formatReported = $derived(field === 'yield' ? (value) => value.toFixed(1) : formatCompact);
-	const formatAnomaly = (value) => `${value > 0 ? '+' : ''}${value.toFixed(1)}`;
 	const reportedColor = $derived(colors[level === 'country' ? 'fao' : 'harveststat']);
 	const reportedLabel = $derived(`Reported (${level === 'country' ? 'FAOSTAT' : 'HarvestStat'})`);
 </script>
@@ -190,34 +201,52 @@
 			<!-- The outer box stretches to the row; the inner one is measured. -->
 			<div>
 				<div class={HAIRLINE} bind:offsetHeight={chartsHeight}>
-					{#if reportedSeries.length}
+					{#if hasValues || anomalySeries.length}
 						<PlaceCardSection
-							title="Reported {fieldLabel}"
-							help={SECTION_HELP.reported}
-							note="({fieldUnit})"
+							title={activeView === 'values' ? (field === 'yield' ? 'Yield' : `Reported ${fieldLabel}`) : 'Yield anomalies'}
+							help={activeView === 'values'
+								? SECTION_HELP.reported
+								: cell
+									? `${SECTION_HELP.anomalies} ${SECTION_HELP.cell}`
+									: SECTION_HELP.anomalies}
+							note={activeView === 'values' ? `(${fieldUnit})` : '(% from trend)'}
 						>
-							<YearSeriesChart {years} series={reportedSeries} formatValue={formatReported} {markYear} />
-							{#if level === 'country' && zone.series.harveststat}
-								<p class="mt-2 text-xs text-muted-foreground">
-									HarvestStat country totals are shown only for years in which the reporting regions
-									hold at least {Math.round(100 * MIN_COUNTRY_COVERAGE)}% of the crop's area.
-								</p>
+							{#if hasValues}
+								<div class="mx-auto mb-3 grid w-fit grid-cols-2 gap-1 rounded-md bg-muted/75 p-0.5">
+									{#each viewOptions as option (option.value)}
+										<button
+											type="button"
+											aria-pressed={activeView === option.value}
+											onclick={() => (view = option.value)}
+											class={[
+												'cursor-pointer rounded-[calc(var(--radius)-4px)] px-3 py-1 text-xs font-medium transition-colors',
+												activeView === option.value
+													? 'bg-foreground text-background shadow-xs'
+													: 'text-muted-foreground hover:bg-background/70 hover:text-foreground'
+											]}
+										>
+											{option.label}
+										</button>
+									{/each}
+								</div>
 							{/if}
-						</PlaceCardSection>
-					{/if}
-					{#if anomalySeries.length}
-						<PlaceCardSection
-							title="Yield anomalies"
-							help={cell ? `${SECTION_HELP.anomalies} ${SECTION_HELP.cell}` : SECTION_HELP.anomalies}
-							note="(standard deviations from trend)"
-						>
-							<YearSeriesChart
-								{years}
-								series={anomalySeries}
-								formatValue={formatAnomaly}
-								zeroLine
-								{markYear}
-							/>
+							{#if activeView === 'values'}
+								<YearSeriesChart {years} series={valueSeries} formatValue={formatReported} {markYear} />
+								{#if level === 'country' && zone.series.harveststat}
+									<p class="mt-2 text-xs text-muted-foreground">
+										HarvestStat country totals are shown only for years in which the reporting regions
+										hold at least {Math.round(100 * MIN_COUNTRY_COVERAGE)}% of the crop's area.
+									</p>
+								{/if}
+							{:else}
+								<YearSeriesChart
+									{years}
+									series={anomalySeries}
+									formatValue={formatPercent}
+									zeroLine
+									{markYear}
+								/>
+							{/if}
 						</PlaceCardSection>
 					{/if}
 				</div>
