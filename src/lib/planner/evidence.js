@@ -1,14 +1,14 @@
 /**
- * Evidence from the foodshed review: which methods, indicators, data and
- * board elements go together in the reviewed papers.
+ * What goes together: which methods, indicators, data and food-system elements
+ * suit the choices already in a plan.
  *
- * Everything that carries papers (a board element, a card, an answer to the
- * questionnaire) is a set of paper codes. Two sets go together when a paper in
- * one is more often in the other than chance would have it, measured by the
- * phi coefficient of the two memberships over all reviewed papers. Unlike a
- * plain count it does not favour what nearly every paper does (most papers
- * assess availability), and unlike a share it does not favour what a single
- * paper does, helped by requiring at least MIN_SHARED papers in common.
+ * Everything that carries papers (an element, a card, an actor, a topic) is a
+ * set of opaque paper codes. Two sets go together when a code in one is more
+ * often in the other than chance would have it, measured by the phi
+ * coefficient of the two memberships over all codes. Unlike a plain count it
+ * does not favour what nearly every paper does, and unlike a share it does not
+ * favour what a single paper does, helped by requiring at least MIN_SHARED
+ * codes in common.
  *
  * A target is { id, label, paperSet }: what the plan is about. A candidate is
  * scored against several targets by summing its phi with each, and `why` keeps
@@ -16,6 +16,8 @@
  */
 
 export const MIN_SHARED = 3;
+// Below this a card barely goes with the plan and is not worth suggesting.
+export const MIN_SCORE = 0.1;
 
 export function association(a, b, total) {
 	let shared = 0;
@@ -45,42 +47,49 @@ export function rankAgainst(candidates, targets, total) {
 	return ranked.sort((a, b) => b.score - a.score);
 }
 
-/** The best cards of each kind for the targets. */
-export function recommendCards(content, targets, perKind = 5) {
-	const byKind = Object.fromEntries(content.cardKinds.map(({ value }) => [value, []]));
-	for (const item of rankAgainst(content.cardsById.values(), targets, content.paperCount)) {
-		const list = byKind[item.entry.kind];
-		if (list.length < perKind) list.push(item);
-	}
-	return byKind;
+// The catch-all cards ("Other methods") tell nothing as a suggestion.
+export const CATCH_ALL = /:other$/;
+
+/** The cards of one kind that go with the targets well enough to suggest. */
+function suggestedCards(content, kind, targets, n) {
+	const candidates = content.cards.filter(
+		(card) => card.kind === kind && !CATCH_ALL.test(card.id)
+	);
+	return rankAgainst(candidates, targets, content.paperCount)
+		.filter((item) => item.score >= MIN_SCORE)
+		.slice(0, n);
 }
 
 /**
- * Elements not yet in the plan that the review ties to what is in it. Only
- * drivers, activities and structural properties are suggested; outcomes and
- * resilience capacities are the planner's own choice.
+ * The best cards of each kind for the targets. Methods and data are also scored
+ * against `extra` targets, such as the indicator cards already in the plan.
+ */
+export function recommendCards(content, targets, extra = [], perKind = 6) {
+	const both = [...targets, ...extra];
+	return Object.fromEntries(
+		content.cardKinds.map(({ value }) => [
+			value,
+			suggestedCards(content, value, value === 'indicator' ? targets : both, perKind)
+		])
+	);
+}
+
+/** The indicator cards that go with one element. */
+export function indicatorsFor(content, element, n = 4) {
+	return suggestedCards(content, 'indicator', [element], n);
+}
+
+/** Up to `n` cards of each of `kinds` that go with one card. */
+export function companionsFor(content, card, kinds, n = 3) {
+	return kinds.flatMap((kind) => suggestedCards(content, kind, [card], n));
+}
+
+/**
+ * Elements not yet in the plan that go with what is in it. Only drivers,
+ * activities and structural properties are suggested; outcomes and resilience
+ * capacities are the planner's own choice.
  */
 export function suggestElements(content, targets, scope, n = 3) {
 	const candidates = content.suggestable.filter((element) => !scope.includes(element.id));
 	return rankAgainst(candidates, targets, content.paperCount).slice(0, n);
-}
-
-/** Elements the papers behind a card most often address. */
-export function elementsForCard(content, cardId, n = 4) {
-	const card = content.cardsById.get(cardId);
-	return rankAgainst(content.elements, [card], content.paperCount).slice(0, n);
-}
-
-/** Cards of the other kinds most often used in the same papers as this card. */
-export function relatedCards(content, cardId, perKind = 3) {
-	const card = content.cardsById.get(cardId);
-	const others = [...content.cardsById.values()].filter((other) => other.kind !== card.kind);
-	const related = Object.fromEntries(
-		content.cardKinds.filter(({ value }) => value !== card.kind).map(({ value }) => [value, []])
-	);
-	for (const item of rankAgainst(others, [card], content.paperCount)) {
-		const list = related[item.entry.kind];
-		if (list.length < perKind) list.push(item);
-	}
-	return related;
 }

@@ -19,6 +19,10 @@
 	--cap-transformative-text: color-mix(in oklab, #ddcc77 55%, #000);
 	--planner-line: color-mix(in oklab, var(--foreground) 32%, transparent);
 	--planner-recommended: var(--brand-accent);
+	/* The one accent, a wheat tone of the TOL muted palette: what is in the plan.
+	   The ink is the darker mix for accent-coloured text and icons on light. */
+	--planner-accent: #ddcc77;
+	--planner-accent-ink: color-mix(in oklab, #ddcc77 55%, #000);
 }
 
 .dark .planner {
@@ -27,6 +31,7 @@
 	--zone-outcomes: #44aa99;
 	--cap-absorptive: #9988dd;
 	--cap-transformative-text: #ddcc77;
+	--planner-accent-ink: #ddcc77;
 }
 
 .planner .svelte-flow {
@@ -73,4 +78,254 @@
 .planner .svelte-flow__node-objective.selected {
 	box-shadow: none;
 	outline: none;
+}
+
+/* The planner's own world: a foodshed built as a paper model that is painted
+   in as the plan grows. A pale sage paper for the page, a lighter one for the
+   land inside the foodshed, slate ink for text and lines, and one colour per
+   group of the picture (terracotta, plum, teal, gold; green for the land). The
+   same in light and dark mode, and set on the root so that popovers, which are
+   rendered outside the page, carry it too. */
+:root {
+	--world-bg: #e3ebe8;
+	--world-land: #f4f7ee;
+	--world-water: #a9cdd6;
+	--world-terra: #d9694a;
+	--world-plum: #77598f;
+	--world-teal: #2f8f9d;
+	--world-gold: #e5bd45;
+	--world-green: #6e9a5b;
+	--world-ink: #243c4c;
+	--world-line: #4f6878;
+	--world-faint: #a3b4ba;
+	--world-text: #243c4c;
+	--world-muted: #4c6675;
+	--world-accent: #e5bd45;
+	--world-accent-ink: #243c4c;
+	--world-surface: #fbfcf9;
+	--world-surface-strong: #d3dfdb;
+	--world-hairline: rgb(36 60 76 / 0.16);
+}
+
+/* Controls of the planner's world. Unlayered, so they win over utilities. */
+
+.planner-world {
+	/* The map runs under the title and the legend, and stops at the page's edges. */
+	overflow: clip;
+	background: var(--world-bg);
+	color: var(--world-text);
+}
+
+.planner-board > * {
+	position: relative;
+	z-index: 1;
+}
+
+.planner-board > .planner-stage {
+	z-index: 0;
+}
+
+.planner-world *,
+.world-pop,
+.world-pop *,
+.world-dialog,
+.world-dialog * {
+	scrollbar-color: var(--world-faint) transparent;
+}
+
+.planner-world :focus-visible:not([data-part]),
+.world-pop :focus-visible,
+.world-dialog :focus-visible {
+	outline: 2px solid var(--world-ink);
+	outline-offset: 2px;
+}
+
+.world-muted {
+	color: var(--world-muted);
+}
+
+.world-chip,
+.world-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 32px;
+	padding: 4px 12px;
+	border: 1px solid color-mix(in srgb, var(--world-text) 22%, transparent);
+	border-radius: 8px;
+	background: transparent;
+	color: var(--world-text);
+	font-size: 14px;
+	line-height: 1.25;
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background-color 150ms ease-out,
+		border-color 150ms ease-out,
+		color 150ms ease-out;
+}
+
+.world-button {
+	min-height: 40px;
+	justify-content: center;
+}
+
+.world-chip:hover,
+.world-button:hover:not(:disabled) {
+	background: var(--world-surface-strong);
+}
+
+/* A chip in the plan. */
+.world-chip[data-chosen],
+.world-chip[aria-pressed='true'] {
+	border-color: var(--world-ink);
+	background: var(--world-accent);
+	color: var(--world-accent-ink);
+}
+
+/* The indicators that measure the part under the pointer. */
+.world-chip[data-linked] {
+	outline: 2px solid var(--world-text);
+	outline-offset: 2px;
+}
+
+.world-chip[data-draggable] {
+	touch-action: none;
+	user-select: none;
+}
+
+.planner-dragging,
+.planner-dragging * {
+	cursor: grabbing !important;
+	user-select: none;
+}
+
+.world-link {
+	min-height: 32px;
+	padding-inline: 4px;
+	border-radius: 4px;
+	font-size: 14px;
+	text-decoration: underline;
+	text-underline-offset: 4px;
+	cursor: pointer;
+}
+
+.world-icon-button {
+	display: inline-grid;
+	flex-shrink: 0;
+	place-items: center;
+	min-width: 32px;
+	min-height: 32px;
+	border-radius: 8px;
+	cursor: pointer;
+	transition: background-color 150ms ease-out;
+}
+
+.world-icon-button:hover {
+	background: var(--world-surface-strong);
+}
+
+.world-input {
+	width: 100%;
+	padding: 8px 12px;
+	border: 1px solid color-mix(in srgb, var(--world-text) 22%, transparent);
+	border-radius: 8px;
+	background: transparent;
+	color: var(--world-text);
+	font-size: 15px;
+}
+
+.world-input::placeholder,
+.world-title::placeholder {
+	color: var(--world-muted);
+}
+
+@media (pointer: coarse) {
+	.world-chip,
+	.world-link,
+	.world-icon-button {
+		min-height: 40px;
+	}
+
+	.world-icon-button {
+		min-width: 40px;
+	}
+}
+
+.world-pop {
+	z-index: 50;
+	width: min(22rem, calc(100vw - 24px));
+	max-height: min(70vh, var(--bits-popover-content-available-height, 70vh));
+	overflow-y: auto;
+	padding: 16px;
+	border: 1px solid var(--world-hairline);
+	border-radius: 12px;
+	background: var(--world-surface);
+	color: var(--world-text);
+	font-size: 15px;
+	box-shadow: 0 8px 28px rgb(36 60 76 / 0.18);
+}
+
+.world-pop:focus {
+	outline: none;
+}
+
+/* Out of the way while a chip from it is being dragged. */
+.world-pop[data-hidden] {
+	visibility: hidden;
+}
+
+.world-pop [aria-label='Clear search'] {
+	color: var(--world-muted);
+}
+
+[data-slot='dialog-content'].world-dialog {
+	border: 1px solid var(--world-hairline);
+	background: var(--world-surface);
+	color: var(--world-text);
+}
+
+/* The board while it is drawn into the downloaded picture. */
+.planner-board[data-exporting] {
+	min-height: 0;
+	grid-template-rows: auto auto auto;
+	padding: 32px 48px;
+}
+
+.planner-board[data-exporting] .planner-stage {
+	min-height: 0;
+	aspect-ratio: 2 / 1;
+}
+
+.planner-board[data-exporting] .planner-stage * {
+	animation: none !important;
+}
+
+.planner-board[data-exporting] [data-export='no'] {
+	display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.planner-world *,
+	.world-pop,
+	.world-pop * {
+		transition: none !important;
+	}
+}
+
+/* One screen: the title and guide, the picture taking what is left, the legend. */
+.planner-board {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	/* The picture takes the room that is left, and gives some up when the legend grows,
+	   so that picture and legend stay on one screen. */
+	grid-template-rows: auto minmax(clamp(440px, 54dvh, 820px), 1fr) auto;
+	align-content: start;
+	row-gap: 12px;
+	min-height: calc(100dvh - var(--header-height));
+	padding-block: 16px;
+}
+
+.planner-board[data-exporting] .planner-title {
+	grid-column: 1 / -1;
 }

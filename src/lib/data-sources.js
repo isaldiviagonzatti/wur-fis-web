@@ -16,8 +16,8 @@ export const DATA_BASE = env.PUBLIC_DATA_BASE || R2_BASE;
 
 export const CALENDAR_URL = `${DATA_BASE}/agriculture/v1/crop_calendar.json`;
 
-// Foodshed Planner content: definitions, cards and the papers of the foodshed review.
-export const PLANNER_URL = `${DATA_BASE}/foodshed-planner/v2/planner.json`;
+// Foodshed Planner content: definitions and cards.
+export const PLANNER_URL = `${DATA_BASE}/foodshed-planner/v3/planner.json`;
 
 export const ADMIN_PMTILES_URLS = {
 	country: `${R2_BASE}/admin/v1/country.pmtiles`,

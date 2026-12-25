@@ -1,7 +1,7 @@
 /**
- * The planner's content (planner.json, built from the foodshed review by
- * fis-data-prep) and read-only lookups on it. Everything that carries papers
- * gets a `paperSet` for the evidence functions in evidence.js.
+ * The planner's content (planner.json, built by fis-data-prep) and read-only
+ * lookups on it. Everything that carries papers gets a `paperSet` for the
+ * functions in evidence.js; the codes are never shown.
  */
 import { fetchJson } from '$lib/fetch-json.js';
 import { PLANNER_URL } from '$lib/data-sources.js';
@@ -37,7 +37,8 @@ export function indexContent(content) {
 		actors,
 		topics,
 		cardKinds: CARD_KINDS,
-		paperCount: Object.keys(content.papers).length,
+		elementLabels: Object.fromEntries(elements.map(({ id, label }) => [id, label])),
+		paperCount: content.paper_count,
 		suggestable: elements.filter(SUGGESTABLE),
 		zonesById: byId(content.zones),
 		subzonesById: byId(content.subzones),
@@ -48,23 +49,10 @@ export function indexContent(content) {
 	};
 }
 
-/** Papers by code, most recent first. */
-export function papersFor(content, codes) {
-	return codes
-		.map((code) => ({ code, ...content.papers[code] }))
-		.filter((paper) => paper.title)
-		.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || a.title.localeCompare(b.title));
-}
-
-/** "Lauk et al. (2022)" */
-export function paperCitation(paper) {
-	return `${paper.authors}${paper.year ? ` (${paper.year})` : ''}`;
-}
-
 /**
- * Cards of one kind matching a search query, which also searches the names the
- * papers use, so "land footprint" finds Land resource demand. A card found
- * through one of its names carries that name as `hit`.
+ * Cards of one kind matching a search query, which also searches the item
+ * names, so "land footprint" finds Land resource demand. A card found through
+ * one of its names carries that name as `hit`.
  */
 export function searchCards(content, kind, query) {
 	const q = query.trim().toLowerCase();

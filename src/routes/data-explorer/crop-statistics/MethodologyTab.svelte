@@ -56,8 +56,10 @@
 		</p>
 		<p>
 			In Kenya, maize, beans and sorghum are reported for the long and short rains separately. These
-			appear as first and second season, and the whole-year figure adds them up, but only in years
-			in which every season was reported.
+			appear as first and second season, each under the year it is harvested. The whole-year figure
+			follows Kenya's official statistics and FAOSTAT: a year's long rains plus the short rains sown
+			that year, which are harvested early the next year. The model's whole-year figure is built the
+			same way, and it is shown only for years in which every season was reported.
 		</p>
 		<p>
 			National totals from HarvestStat add up the regions reporting that year. They are shown only
