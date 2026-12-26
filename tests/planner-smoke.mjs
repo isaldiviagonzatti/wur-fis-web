@@ -68,7 +68,7 @@ page.on('console', (message) => {
 });
 
 const stage = page.locator('[data-stage]');
-const picture = stage.locator('svg[data-spotlight]');
+const picture = stage.locator('svg[data-map]');
 const tray = page.locator('[data-tray]');
 const popover = page.locator('.world-pop');
 const legend = page.locator('[data-legend]');
@@ -84,9 +84,7 @@ const clickPart = (id) =>
 		.locator(ACTIVITIES.includes(id) ? '.tag .mark' : '.disc')
 		.click();
 const pressed = async (locator) => (await locator.getAttribute('aria-pressed')) === 'true';
-const spotlight = () => picture.getAttribute('data-spotlight');
-const goStep = (label) =>
-	steps.getByRole('button', { name: new RegExp(`^${label}( \\d+)?$`) }).click();
+const panel = (id) => page.locator(`[data-open="${id}"]`).click();
 
 async function stored() {
 	await page.waitForTimeout(700);
@@ -145,7 +143,70 @@ async function dragTo(source, target, during = async () => {}) {
 await page.goto(`${BASE}/foodshed/planner`);
 await part('production').waitFor({ timeout: 90000 });
 await page.waitForTimeout(500);
-check('first visit starts on Food system', (await spotlight()) === 'activities', await spotlight());
+const opening = page.locator('[data-reveal]');
+check('first visit hides map interactions', await opening.isVisible() && await stage.evaluate(node => node.inert));
+check('no step navigation', (await steps.count()) === 0);
+const region = await opening.boundingBox();
+const x = region.width / 2, y = region.y + region.height / 2;
+await page.mouse.move(x, y);
+await page.waitForTimeout(200);
+check('the circle alone cannot start the reveal', !await opening.evaluate(node => node.hasAttribute('data-held')));
+const grabSeed = async () => {
+	const seed = await page.locator('[data-place]').boundingBox();
+	await page.mouse.move(seed.x + seed.width / 2, seed.y + seed.height / 2);
+	await page.mouse.down();
+};
+await grabSeed();
+await page.mouse.move(x - 160, y - 100, { steps: 6 });
+await page.mouse.up();
+await page.waitForTimeout(400);
+check('dropping outside keeps the map hidden', !await opening.evaluate(node => node.hasAttribute('data-held')));
+const parked = await page.locator('[data-place]').boundingBox();
+check('the grain stays where it was dropped',
+	Math.abs(parked.x + parked.width / 2 - (x - 160)) < 2 &&
+	Math.abs(parked.y + parked.height / 2 - (y - 100)) < 2);
+await grabSeed();
+await page.mouse.move(x, y, { steps: 15 });
+await page.mouse.up();
+await page.mouse.move(x + 95, y - 25, { steps: 10 });
+await page.waitForTimeout(360);
+check('after placement, hover partially uncovers the map', await stage.evaluate(node =>
+	node.style.clipPath.startsWith('path(') && +node.style.opacity > .5));
+const bounds = () => stage.evaluate(node => {
+	const outline = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+	outline.setAttribute('d', node.style.clipPath.split('"')[1]);
+	const length = outline.getTotalLength();
+	const xs = Array.from({ length: 60 }, (_, i) => outline.getPointAtLength(i * length / 60).x);
+	return { left: Math.min(...xs), right: Math.max(...xs) };
+});
+const pushed = await bounds();
+check('the edge opens further in the direction of travel', pushed.right - x > x - pushed.left + 30);
+await page.mouse.move(x, y, { steps: 8 });
+await page.waitForTimeout(500);
+const relaxed = await bounds();
+check('the edge relaxes when the grain comes back', relaxed.right < pushed.right - 20);
+await page.mouse.move(x + 300, y - 80, { steps: 12 });
+check('one short sweep leaves room to play', await opening.isVisible());
+await page.mouse.move(x - 180, y + 100, { steps: 12 });
+await page.waitForTimeout(1050);
+check('a return sweep still leaves the grain in play', await opening.isVisible());
+await page.mouse.move(x + 170, y + 140, { steps: 12 });
+await opening.waitFor({ state: 'detached' });
+const grain = page.locator('.floating-grain');
+const start = await grain.boundingBox();
+await page.mouse.move(start.x + 28, start.y + 28);
+await page.mouse.down();
+await page.mouse.move(start.x + 136, start.y - 36, { steps: 7 });
+await page.mouse.up();
+check('dragging the grain leaves it in place without selecting a part',
+	(await grain.boundingBox()).x > start.x + 90 && !(await picture.locator('[aria-pressed=true]').count()));
+await picture.locator('.group[data-group=security] .title').hover();
+check('food security has its own explanation', await stage.locator('.tip').isVisible());
+check('four food security pillars and three other outcomes',
+	await picture.locator('.group[data-group=security] .token').count() === 4 &&
+	await picture.locator('.group[data-group=outcomes] .token').count() === 3);
+check('the same map becomes interactive', await stage.evaluate(node => !node.inert && !node.style.clipPath));
+await panel('library');
 check('plan name is empty', (await title.inputValue()) === '');
 const fit = await page.evaluate(() => [
 	document.querySelector('.planner-board').offsetHeight,
@@ -153,10 +214,11 @@ const fit = await page.evaluate(() => [
 ]);
 check('the board fits a 1440x900 window', fit[0] <= fit[1], `${fit[0]} of ${fit[1]} px`);
 check(
-	'no Fits your plan before anything is chosen',
-	!(await tray.innerText()).includes('Fits your plan')
+	'no Related to your choices before anything is chosen',
+	!(await tray.innerText()).includes('Related to your choices')
 );
 await wording('first screen');
+await panel('library');
 
 // Picking a part
 await clickPart('production');
@@ -167,10 +229,13 @@ check(
 	(await popover.getAttribute('aria-label')) === 'Production' &&
 		(await popover.getAttribute('role')) === 'dialog'
 );
+check('expanded reading panel has room for larger type', await popover.evaluate(node =>
+	node.clientWidth > 420 && parseFloat(getComputedStyle(node).fontSize) >= 18));
 const measure = popover.locator('[data-measure]');
 const measureCount = await measure.count();
 check('indicators suggested for the part', measureCount > 0 && measureCount <= 4, `${measureCount}`);
-const first = await measure.first().getAttribute('data-measure');
+const suggested = await measure.evaluateAll(nodes => nodes.map(node => node.dataset.measure));
+const first = suggested[0];
 await popover.locator('summary').click();
 await wording('part popover');
 await measure.first().click();
@@ -183,6 +248,8 @@ check(
 	'the part carries a badge',
 	(await part('production').locator('.badge text').textContent()) === '1'
 );
+check('the indicator count contrasts with the badge', await part('production').locator('.badge').evaluate(node =>
+	getComputedStyle(node.querySelector('circle')).fill !== getComputedStyle(node.querySelector('text')).fill));
 await measure.first().click();
 const unlinked = await storedCard(first);
 check('clicking again unlinks, keeping the card', unlinked && unlinked.targets.length === 0);
@@ -194,12 +261,16 @@ check(
 );
 
 // Tray chips and the card popover
-await goStep('Indicators');
-check('Indicators brings the whole picture forward', (await spotlight()) === 'all');
-check(
-	'suggestions fit the plan',
-	(await tray.locator('[data-group="indicator"]').innerText()).includes('Fits your plan')
-);
+await panel('library');
+const offered = await tray.locator('[data-group="indicator"] [data-chip]:not([data-chosen])')
+	.evaluateAll(nodes => nodes.map(node => node.dataset.chip));
+check('related indicators appear without the extra label',
+	offered.length > 0 && offered[0] === suggested[1] &&
+	!(await tray.innerText()).includes('Related to your choices'));
+for (const kind of ['indicator', 'method', 'data']) {
+	check('the library keeps the total for ' + kind,
+		await tray.locator(`[data-all="${kind}"]`).innerText() === 'All ' + cardsOfKind(kind));
+}
 const chip = (ref) => tray.locator(`[data-chip="${ref}"]`);
 const ref = 'indicator:self_sufficiency_ratio';
 if (!(await chip(ref).count())) {
@@ -290,7 +361,7 @@ check(
 // Removing a part
 await clickPart('access');
 check('clicking a chosen part opens it again', (await pressed(part('access'))) && (await popover.count()) === 1);
-await popover.getByRole('button', { name: 'Remove from plan' }).click();
+await popover.getByRole('button', { name: 'Remove', exact: true }).click();
 await page.waitForTimeout(600);
 const afterRemoval = await storedCard(dragged);
 check(
@@ -300,8 +371,8 @@ check(
 
 // Card popover: unlink and remove
 await chip(dragged).click();
-await popover.getByRole('button', { name: 'Remove from plan' }).click();
-check('Remove from plan drops a card', !(await storedCard(dragged)));
+await popover.getByRole('button', { name: 'Remove', exact: true }).click();
+check('Remove drops a card', !(await storedCard(dragged)));
 await chip(ref).click();
 await popover.getByRole('button', { name: 'Unlink from Production' }).click();
 check('a link can be removed in the popover', (await storedCard(ref))?.targets.join() === 'availability');
@@ -314,21 +385,30 @@ await popover.waitFor();
 check('Enter on a part adds it and opens the popover', await pressed(part('environmental')));
 await escape();
 
-// Steps
-for (const [label, expected] of [
-	['Outcomes', 'outcomes'],
-	['Change and risk', 'drivers shocks resilience'],
-	['Methods and data', 'all'],
-	['Food system', 'activities']
+// Selected markers keep their state without permanent labels.
+for (const [id, marker, label] of [
+	['production', '.mark', '.tag > text'],
+	['environmental', '.disc', 'text.label']
 ]) {
-	await goStep(label);
-	check(`step "${label}" sets the spotlight`, (await spotlight()) === expected, await spotlight());
-	await wording(label);
+	const name = part(id).locator(label).first();
+	await part(id).locator(marker).hover();
+	check(id + ' shows an unoutlined name on hover', await name.evaluate(node =>
+		getComputedStyle(node).opacity === '1' && getComputedStyle(node).stroke === 'none'));
+	await page.mouse.move(50, 230);
+	check(id + ' hides its name and stays selected', await pressed(part(id)) &&
+		await name.evaluate(node => getComputedStyle(node).opacity === '0'));
 }
-await page.getByRole('button', { name: 'Next', exact: true }).click();
-check('Next moves on', (await spotlight()) === 'outcomes');
-await page.getByRole('button', { name: 'Back', exact: true }).click();
-check('Back moves back', (await spotlight()) === 'activities');
+
+// Map key
+await panel('parts');
+check('every part is accessible from the map key', await tray.locator('[data-pick]').count() === content.elements.length);
+await wording('map key');
+await tray.locator('[data-pick="stability"]').click();
+await popover.waitFor();
+check('the key and the map edit the same selection', await pressed(part('stability')));
+await escape();
+await panel('parts');
+check('the shelf collapses', !(await tray.count()));
 
 // Title block and goal
 await title.fill(NAME);
@@ -349,10 +429,13 @@ check("the actor's activities are added", await pressed(part('distribution')));
 // Reload
 const saved = await stored();
 await page.reload();
-await legend.waitFor({ timeout: 90000 });
-check('a restored plan opens on Your plan', (await spotlight()) === 'all');
+await title.waitFor({ timeout: 90000 });
+check('stored edits bypass the reveal', !(await opening.count()));
+await panel('plan');
+await legend.waitFor();
 check('after reload: plan name', (await title.inputValue()) === NAME);
 check('after reload: same plan', JSON.stringify(await stored()) === JSON.stringify(saved));
+check('the collaboration editor has been retired', !(await page.getByText('Proposed collaborations').count()));
 const rows = legend.locator('[data-row]');
 check(
 	'Your plan has one legend row per card',
@@ -368,8 +451,8 @@ check(
 		row.includes(NOTE)
 );
 check(
-	'tokens not in the plan are left out',
-	(await part('social').count()) === 0 && (await part('availability').count()) === 1
+	'unselected tokens stay available for editing',
+	!(await pressed(part('social'))) && await pressed(part('availability'))
 );
 await wording('Your plan');
 
@@ -411,9 +494,13 @@ await page.getByRole('dialog').getByRole('button', { name: 'Start over' }).click
 await page.waitForTimeout(300);
 check(
 	'Start over clears the plan',
-	(await title.inputValue()) === '' && (await spotlight()) === 'activities'
+	await opening.isVisible() && (await stored()).elements.length === 0
 );
+await page.locator('[data-skip]').click();
+check('skip opens the empty planner', (await title.inputValue()) === '');
 await page.locator('input[type="file"]').setInputFiles(file.target);
+await page.waitForFunction(name => document.querySelector('.world-title').value === name, NAME);
+await panel('plan');
 await legend.waitFor();
 const opened = await stored();
 check(
@@ -444,6 +531,7 @@ const upload = (name, data) =>
 	});
 await upload('old.json', JSON.stringify(version2));
 await alert.waitFor();
+await panel('plan');
 check(
 	'version 2 file opens',
 	(await title.inputValue()) === 'Old board plan' &&
@@ -461,7 +549,7 @@ check(
 );
 await page.getByRole('button', { name: 'Dismiss message' }).click();
 
-// A phone: the page does not scroll sideways, the picture does, and touch works.
+// A phone: the entire map fits and touch works.
 const phone = await browser.newContext({
 	viewport: { width: 390, height: 844 },
 	hasTouch: true,
@@ -471,14 +559,33 @@ const small = await phone.newPage();
 small.on('pageerror', (error) => errors.push(`phone page: ${error.message}`));
 await small.goto(`${BASE}/foodshed/planner`);
 await small.locator('[data-part="production"]').waitFor({ timeout: 90000 });
+const touch = await phone.newCDPSession(small);
+const swipe = (type, y, x = 195) => touch.send('Input.dispatchTouchEvent', {
+	type, touchPoints: y ? [{ x, y }] : []
+});
+const mobileSeed = await small.locator('[data-place]').boundingBox();
+await swipe('touchStart', mobileSeed.y + mobileSeed.height / 2, mobileSeed.x + mobileSeed.width / 2);
+for (let i = 1; i <= 4; i++) await swipe('touchMove', 270 + i * 17, 100 + i * 9.5);
+await swipe('touchEnd');
+await small.waitForTimeout(300);
+const resting = await small.locator('[data-place]').boundingBox();
+check('phone: lifting a finger leaves the grain in place', Math.abs(resting.y + resting.height / 2 - 338) < 2);
+await swipe('touchStart', 338, 138);
+for (let i = 5; i <= 10; i++) await swipe('touchMove', 270 + i * 17, 100 + i * 9.5);
+for (let y = 425; y >= 270; y -= 15) await swipe('touchMove', y);
+for (let y = 285; y <= 550; y += 15) await swipe('touchMove', y);
+for (let y = 535; y >= 375; y -= 15) await swipe('touchMove', y);
+await swipe('touchEnd');
+await small.locator('[data-reveal]').waitFor({ state: 'detached' });
+check('phone: sweeping opens without selecting anything', !(await small.locator('[data-part][aria-pressed=true]').count()));
 const widths = await small.evaluate(() => {
 	const main = document.querySelector('main');
 	const scroller = document.querySelector('[data-stage] > div');
 	return [main.scrollWidth, main.clientWidth, scroller.scrollWidth, scroller.clientWidth];
 });
 check(
-	'phone: only the picture scrolls sideways',
-	widths[0] <= widths[1] && widths[2] >= 860 && widths[3] < 400,
+	'phone: the full map fits without sideways scrolling',
+	widths[0] <= widths[1] && widths[2] <= widths[3] && widths[3] < 400,
 	widths.join(' / ')
 );
 await small.locator('[data-part="production"] .tag .mark').tap();
@@ -490,6 +597,31 @@ check(
 	`x ${Math.round(box.x)}, width ${Math.round(box.width)}`
 );
 await phone.close();
+
+const quiet = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1024, height: 768 } });
+await quiet.goto(`${BASE}/foodshed/planner`);
+await quiet.locator('[data-place]').focus();
+await quiet.keyboard.press('Enter');
+check('keyboard placement unlocks the boundary', await quiet.locator('[data-reveal][data-held]').count() === 1);
+await quiet.locator('[data-skip]').focus();
+await quiet.keyboard.press('Enter');
+await quiet.getByLabel('Plan name').fill(NAME);
+await quiet.reload();
+await quiet.getByLabel('Plan name').waitFor();
+check('keyboard skip and reload preserve a name-only plan', await quiet.getByLabel('Plan name').inputValue() === NAME);
+for (const element of content.elements.filter((entry) => entry.doi)) {
+	await quiet.locator(`[data-part="${element.id}"] .disc`).click();
+	const details = quiet.locator('.world-pop details');
+	await details.locator('summary').click();
+	const citation = details.locator(`a[href="https://doi.org/${element.doi}"]`);
+	check(`${element.label} links the named source once`,
+		await citation.count() === 1 &&
+		await citation.innerText() === (element.source || element.items_source) &&
+		!(await details.innerText()).includes(element.doi));
+	await quiet.keyboard.press('Escape');
+	await details.waitFor({ state: 'detached' });
+}
+await quiet.close();
 
 check('no page or console errors', errors.length === 0, errors.join(' | '));
 for (const text of contentWarnings) console.log(`WARN  content text shown: "${text.slice(0, 90)}"`);

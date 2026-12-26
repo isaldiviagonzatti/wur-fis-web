@@ -11,6 +11,8 @@
 	import '@fontsource-variable/inter/wght-italic.css';
 	import '../app.css';
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { PAGES } from '$lib/navigation.js';
 	import { afterNavigate } from '$app/navigation';
 	import { Tooltip } from 'bits-ui';
 	import FeedbackButton from '$lib/components/FeedbackButton.svelte';
@@ -22,6 +24,7 @@
 
 	let { children } = $props();
 
+	const planner = $derived(page.route.id === PAGES.planner.href);
 	let feedbackOpen = $state(false);
 	const openFeedback = isFeedbackAvailable() ? () => (feedbackOpen = true) : null;
 
@@ -41,8 +44,8 @@
 
 <Tooltip.Provider delayDuration={300}>
 	<div class="app-shell flex flex-col overflow-hidden bg-background text-foreground">
-		<SiteHeader />
-		<main class="flex-1 overflow-auto">
+		<SiteHeader showThemeSwitch={!planner} />
+		<main class={["flex-1 overflow-auto", planner && "planner-scroll"]}>
 			<div class="flex min-h-full flex-col">
 				<div class="flex-1">
 					{@render children()}
@@ -54,3 +57,13 @@
 	{#if openFeedback}<FeedbackButton onclick={openFeedback} />{/if}
 	<FeedbackDialog bind:open={feedbackOpen} />
 </Tooltip.Provider>
+
+<style>
+	/* The page scrollbar sits on the shell background behind the planner. */
+	.planner-scroll {
+		color-scheme: light;
+		background-color: white;
+		--scrollbar-thumb: color-mix(in oklab, var(--text-muted-light) 35%, transparent);
+		--scrollbar-thumb-hover: color-mix(in oklab, var(--text-muted-light) 50%, transparent);
+	}
+</style>

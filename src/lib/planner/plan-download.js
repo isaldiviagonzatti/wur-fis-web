@@ -52,7 +52,7 @@ function csvCell(value) {
 }
 
 function csvRows(content, plan) {
-	return planSections(content, plan).flatMap((section) =>
+	const selectedRows = planSections(content, plan).flatMap((section) =>
 		section.kind
 			? section.cards.map(({ card, items, targets, note }) => [
 					section.label,
@@ -71,6 +71,15 @@ function csvRows(content, plan) {
 					''
 				])
 	);
+	const collaborationRows = (plan.collaborations ?? []).map(({ from, to, action }) => [
+		'Collaborations',
+		`${content.actorsById.get(from)?.label ?? from} and ${content.actorsById.get(to)?.label ?? to}`,
+		action,
+		'',
+		'',
+		''
+	]);
+	return [...selectedRows, ...collaborationRows];
 }
 
 export function downloadPlanCsv(content, plan) {

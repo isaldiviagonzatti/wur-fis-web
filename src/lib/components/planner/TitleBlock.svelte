@@ -10,13 +10,13 @@
 </script>
 
 <div class="min-w-0">
-	<h1 class="world-muted site-title text-sm">Foodshed planner</h1>
+	<h1 class="world-muted uppercase tracking-widest text-xs">Foodshed planner</h1>
 	<input
 		type="text"
 		aria-label="Plan name"
-		placeholder="Name your plan"
+		placeholder="Plan name"
 		autocomplete="off"
-		class="world-title -mx-2 w-[calc(100%+1rem)] rounded-lg bg-transparent px-2 text-2xl leading-9 font-medium text-ellipsis"
+		class="world-title -mx-2 w-[calc(100%+1rem)] rounded-lg bg-transparent px-2 text-xl sm:text-2xl leading-9 font-medium text-ellipsis"
 		data-export={plan.title.trim() ? undefined : 'no'}
 		value={plan.title}
 		oninput={(event) => ontitle(event.currentTarget.value)}

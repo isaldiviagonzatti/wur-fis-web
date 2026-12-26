@@ -30,7 +30,7 @@
 
 <div class="flex flex-col items-end gap-1">
 	<input
-		bind:this={fileInput}
+		{@attach (node) => { fileInput = node; }}
 		type="file"
 		accept=".json,application/json"
 		class="hidden"
@@ -44,7 +44,7 @@
 			</button>
 		{/each}
 	</div>
-	<p class="world-muted text-sm" role="status">{status}</p>
+	<p class="world-muted text-xs" role="status">{status}</p>
 </div>
 
 <Dialog.Root bind:open={confirming}>

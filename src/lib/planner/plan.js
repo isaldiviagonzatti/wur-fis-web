@@ -5,7 +5,8 @@
  * { format: 'fis-foodshed-plan', version: 3, title,
  *   profile: { actor, objective, topics: [] },
  *   elements: [elementId],
- *   cards: [{ ref, items: [itemName], note, targets: [elementId] }] }
+ *   cards: [{ ref, items: [itemName], note, targets: [elementId] }],
+ *   collaborations: [{ from: actorId, to: actorId, action }] }
  *
  * A card's `targets` are the elements of the plan it measures (indicators).
  *
@@ -26,7 +27,8 @@ export function emptyPlan() {
 		title: '',
 		profile: { actor: null, objective: '', topics: [] },
 		elements: [],
-		cards: []
+		cards: [],
+		collaborations: []
 	};
 }
 
@@ -59,6 +61,35 @@ export function chooseActor(plan, content, id) {
 		profile: { ...plan.profile, actor: actor ? id : null },
 		elements: [...plan.elements, ...added]
 	};
+}
+
+const sameCollaboration = (left, right) =>
+	left.from === right.from && left.to === right.to && left.action === right.action;
+
+export function addCollaboration(plan, collaboration) {
+	const collaborations = plan.collaborations ?? [];
+	if (collaborations.some((entry) => sameCollaboration(entry, collaboration))) return plan;
+	return { ...plan, collaborations: [...collaborations, { ...collaboration }] };
+}
+
+export function editCollaboration(plan, index, collaboration) {
+	const current = plan.collaborations?.[index];
+	if (!current) return plan;
+	if (sameCollaboration(current, collaboration)) return plan;
+
+	const collaborations = plan.collaborations.filter((_, entryIndex) => entryIndex !== index);
+	if (collaborations.some((entry) => sameCollaboration(entry, collaboration))) {
+		return { ...plan, collaborations };
+	}
+	collaborations.splice(index, 0, { ...collaboration });
+	return { ...plan, collaborations };
+}
+
+export function removeCollaboration(plan, index) {
+	if (!Number.isInteger(index) || index < 0 || index >= (plan.collaborations?.length ?? 0)) {
+		return plan;
+	}
+	return { ...plan, collaborations: plan.collaborations.filter((_, entryIndex) => entryIndex !== index) };
 }
 
 export function findCard(plan, ref) {
@@ -121,7 +152,11 @@ export function planTargets(content, plan) {
 
 export function hasChoices(plan) {
 	return Boolean(
-		plan.elements.length || plan.cards.length || plan.profile.topics.length || plan.profile.actor
+		plan.elements.length ||
+		plan.cards.length ||
+		plan.profile.topics.length ||
+		plan.profile.actor ||
+		plan.collaborations?.length
 	);
 }
 
@@ -131,7 +166,12 @@ const asText = (value) => (typeof value === 'string' ? value : '');
 /** The parts of a saved plan of either version, in the shape of version 3, still unchecked. */
 function savedParts(saved) {
 	if (saved.version === PLAN_VERSION) {
-		return { elements: asList(saved.elements), cards: asList(saved.cards), lost: 0 };
+		return {
+			elements: asList(saved.elements),
+			cards: asList(saved.cards),
+			collaborations: asList(saved.collaborations),
+			lost: 0
+		};
 	}
 	// Version 2 kept the answers, the elements in scope and the board's cards and notes.
 	const board = asList(saved.cards);
@@ -142,14 +182,15 @@ function savedParts(saved) {
 			...asList(saved.scope)
 		],
 		cards: board.filter((card) => card?.type === 'card'),
+		collaborations: [],
 		lost: board.filter((card) => card?.type === 'note' && asText(card.note).trim()).length
 	};
 }
 
 /**
  * A saved plan reduced to what the content still has. `dropped` counts what was
- * left out: unknown elements, topics, cards, examples, and the free notes of
- * a version 2 board.
+ * left out: unknown elements, topics, cards, examples, collaborations, and the
+ * free notes of a version 2 board.
  */
 export function normalisePlan(saved, content) {
 	if (saved?.format !== PLAN_FORMAT || ![2, PLAN_VERSION].includes(saved.version)) {
@@ -186,6 +227,29 @@ export function normalisePlan(saved, content) {
 		});
 	}
 
+	const collaborations = [];
+	for (const entry of parts.collaborations) {
+		const collaboration = {
+			from: entry?.from,
+			to: entry?.to,
+			action: asText(entry?.action)
+		};
+		if (
+			typeof collaboration.from !== 'string' ||
+			typeof collaboration.to !== 'string' ||
+			!content.actorsById.has(collaboration.from) ||
+			!content.actorsById.has(collaboration.to) ||
+			collaboration.from === collaboration.to ||
+			!collaboration.action.trim()
+		) {
+			dropped++;
+			continue;
+		}
+		if (!collaborations.some((saved) => sameCollaboration(saved, collaboration))) {
+			collaborations.push(collaboration);
+		}
+	}
+
 	const plan = {
 		...emptyPlan(),
 		title: asText(saved.title),
@@ -195,7 +259,8 @@ export function normalisePlan(saved, content) {
 			topics: known(asList(saved.profile?.topics), content.topicsById)
 		},
 		elements,
-		cards: [...cards.values()]
+		cards: [...cards.values()],
+		collaborations
 	};
 	return { plan, dropped };
 }

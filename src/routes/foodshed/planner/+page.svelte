@@ -1,10 +1,4 @@
-<!--
-  Foodshed Planner — the picture of a foodshed is where the plan is made. Parts
-  of the food system are picked in the picture, indicators, methods and data in
-  the legend below it (or dragged onto a part), details open in a popover beside
-  what was clicked, and the finished plan is that same board, to download or
-  reopen later. The plan autosaves in the browser.
--->
+<!-- Plan directly on the foodshed, with one optional shelf and autosave. -->
 <script>
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { innerWidth } from 'svelte/reactivity/window';
@@ -13,7 +7,11 @@
 	import CardPopover from '$lib/components/planner/CardPopover.svelte';
 	import FoodshedStage from '$lib/components/planner/FoodshedStage.svelte';
 	import GoalPopover from '$lib/components/planner/GoalPopover.svelte';
-	import GuideBar from '$lib/components/planner/GuideBar.svelte';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import Library from '@lucide/svelte/icons/library';
+	import MapIcon from '@lucide/svelte/icons/map';
+	import Notebook from '@lucide/svelte/icons/notebook';
+	import { atmosphere, reveal, floatingGrain } from '$lib/planner/reveal.js';
 	import PartPopover from '$lib/components/planner/PartPopover.svelte';
 	import PlanLegend from '$lib/components/planner/PlanLegend.svelte';
 	import PlanMenu from '$lib/components/planner/PlanMenu.svelte';
@@ -23,7 +21,6 @@
 	import '$lib/styles/planner.css';
 	import { SITE_NAME } from '$lib/navigation.js';
 	import { recommendCards } from '$lib/planner/evidence.js';
-	import { STEPS, stepCounts, stepIndex } from '$lib/planner/guide-steps.js';
 	import {
 		downloadPlanCsv,
 		downloadPlanFile,
@@ -49,11 +46,24 @@
 	} from '$lib/planner/plan.js';
 	import { loadPlannerContent } from '$lib/planner/planner-data.js';
 
+	const tools = [
+		{ id: 'parts', label: 'Map key', icon: MapIcon },
+		{ id: 'library', label: 'Library', icon: Library },
+		{ id: 'plan', label: 'Your plan', icon: Notebook }
+	];
+	const zones = [
+		{ id: 'activities', label: 'Food system' },
+		{ id: 'food_security', label: 'Food security outcomes' },
+		{ id: 'outcomes', label: 'Other outcomes' },
+		{ id: 'drivers', label: 'Change and risk' },
+		{ id: 'resilience', label: 'Ways to cope' }
+	];
+
 	let content = $state.raw(null);
 	let loadError = $state('');
 	let message = $state('');
 	let plan = $state.raw(emptyPlan());
-	let step = $state('system');
+	let revealing = $state(true);
 	// The one open popover: { key, type: 'part' | 'card' | 'goal' | 'all', id, selector, anchor }.
 	let popover = $state.raw(null);
 	let opened = 0;
@@ -63,14 +73,13 @@
 	// An indicator chip on its way to a part: { ref, x, y, over }.
 	let dragged = $state.raw(null);
 	// Nothing is stored before the user has changed something.
-	let touched = $state(false);
+	let touched = false;
+	let saveTimer;
 	let stored = $state(true);
 	let drawing = $state(false);
 	let board;
-
-	const sheet = $derived(step === 'plan');
-	const spotlight = $derived(STEPS[stepIndex(step)].spotlight);
-	const counts = $derived(content ? stepCounts(content, plan) : {});
+	let panel = $state(null);
+	const total = $derived(plan.elements.length + plan.cards.length);
 	const hints = $derived(
 		content ? Object.fromEntries(content.elements.map(({ id, short }) => [id, short])) : {}
 	);
@@ -106,45 +115,46 @@
 
 	onMount(async () => {
 		stored = canStorePlans();
+		const saved = loadStoredPlan();
 		try {
 			content = await loadPlannerContent();
 		} catch (error) {
 			loadError = error.message;
 			return;
 		}
-		const saved = loadStoredPlan();
 		if (!saved) return;
 		try {
 			const restored = normalisePlan(saved, content);
 			plan = restored.plan;
 			message = leftOut(restored.dropped);
-			if (hasChoices(restored.plan)) step = 'plan';
+			revealing = !(hasChoices(plan) || plan.title.trim() || plan.profile.objective.trim());
 		} catch {
 			message = 'The plan saved in this browser could not be restored.';
 		}
 	});
 
-	// Autosave once typing or clicking has paused.
-	$effect(() => {
-		if (!touched) return;
-		const latest = plan;
-		const timer = setTimeout(() => storePlan(latest), 400);
-		return () => clearTimeout(timer);
-	});
-
-	// Leaving within that pause must not lose the last change.
+	// Save pending edits even when the visitor navigates away during the debounce.
 	function flush() {
+		clearTimeout(saveTimer);
 		if (touched) storePlan(plan);
+		touched = false;
 	}
 	onDestroy(flush);
 
 	function change(next) {
 		plan = next;
 		touched = true;
+		clearTimeout(saveTimer);
+		saveTimer = setTimeout(flush, 400);
 	}
 
-	function goTo(id) {
-		step = id;
+	function enter() {
+		revealing = false;
+	}
+
+	function showPanel(next) {
+		panel = next;
+		pointed = null;
 		popover = null;
 		measured = null;
 	}
@@ -167,11 +177,11 @@
 		(anchor?.closest('[data-part]') ?? anchor)?.focus({ preventScroll: true });
 	}
 
-	function pickPart(id) {
+	function pickPart(id, selector) {
 		if (!content.elementsById.has(id)) return;
 		// A part already in the plan opens again; it is removed from its popover.
 		if (!plan.elements.includes(id)) change(toggleElement(plan, id));
-		openPopover('part', id, `[data-stage] [data-part="${id}"] [data-anchor]`);
+		openPopover('part', id, selector ?? `[data-stage] [data-part="${id}"] [data-anchor]`);
 	}
 
 	function pickCard(ref) {
@@ -200,7 +210,7 @@
 			const restored = normalisePlan(await readPlanFile(file), content);
 			change(restored.plan);
 			message = leftOut(restored.dropped);
-			goTo(hasChoices(restored.plan) ? 'plan' : 'system');
+			showPanel(null);
 		} catch (error) {
 			message = error.message;
 		}
@@ -209,7 +219,8 @@
 	function startOver() {
 		change(emptyPlan());
 		message = '';
-		goTo('system');
+		showPanel(null);
+		revealing = true;
 	}
 
 	async function downloadImage() {
@@ -233,104 +244,160 @@
 <svelte:window onpagehide={flush} />
 
 <div class="planner planner-world">
-	<div bind:this={board} class="planner-board @container px-page">
+	<div
+		{@attach (node) => { board = node; }}
+		role="region"
+		aria-label="Foodshed planner"
+		class="planner-board @container"
+		data-opening={revealing ? '' : undefined}
+	>
+		<canvas class="dust" aria-hidden="true" data-export="no" {@attach atmosphere}></canvas>
 		{#if loadError}
-			<p class="py-6">Could not load the planner. {loadError}</p>
+			<p class="m-auto">Could not load the planner. {loadError}</p>
 		{:else if !content}
-			<p class="world-muted py-6">Loading the planner…</p>
+			<p class="world-muted m-auto">Loading the planner…</p>
 		{:else}
-			<div
-				class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-6 gap-y-3 @5xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]"
-			>
-				<div class="planner-title min-w-0">
-					<TitleBlock
-						{plan}
-						{actor}
-						ontitle={(title) => change({ ...plan, title })}
-						ongoal={() => openPopover('goal', null, '[data-goal]')}
-					/>
-				</div>
-				<div class="min-w-0 @max-5xl:col-span-2 @max-5xl:row-start-2" data-export="no">
-					<GuideBar {step} {counts} onstep={goTo} />
-				</div>
-				<div class="@max-5xl:col-start-2 @max-5xl:row-start-1" data-export="no">
-					<PlanMenu
-						status={stored ? 'Saved in this browser' : 'Not saved: this browser blocks storage'}
-						onopen={openPlan}
-						onsave={() => downloadPlanFile(plan)}
-						onreset={startOver}
+			<div class="planner-stage" data-stage inert={revealing}>
+				<div class="stage-frame">
+					<FoodshedStage
+						labels={content.elementLabels}
+						guidance={{
+							drivers: content.zonesById.get('drivers').short,
+							resilience: content.zonesById.get('resilience').short,
+							security: content.subzonesById.get('food_security').short,
+							outcomes: content.zonesById.get('outcomes').short
+						}}
+						{hints}
+						selected={plan.elements}
+						sheet={drawing}
+						compact={(innerWidth.current ?? 1200) < 730}
+						{hot}
+						{badges}
+						dropTarget={dragged?.over ?? null}
+						onpick={pickPart}
+						onhover={(id) => (pointed = id)}
 					/>
 				</div>
 			</div>
-
-			<div
-				data-stage
-				class={[
-					'planner-stage relative min-w-0',
-					sheet ? 'min-h-[480px]' : 'min-h-[420px]'
-				]}
-			>
-				<div class="absolute inset-0 max-md:overflow-x-auto">
-					<div class="h-full max-md:min-w-[860px]">
-						<FoodshedStage
-							labels={content.elementLabels}
-							{hints}
-							selected={plan.elements}
-							{spotlight}
-							{sheet}
-							{hot}
-							{badges}
-							dropTarget={dragged?.over ?? null}
-							onpick={pickPart}
-							onhover={(id) => (pointed = id)}
+			{#if revealing}
+				<canvas data-reveal aria-hidden="true" {@attach (node) => reveal(node, enter)}></canvas>
+				<button type="button" class="pickup" data-place aria-label="Place the grain in the circle, then use arrow keys to explore"></button>
+				<div class="invitation" aria-live="polite">
+					<p class="first-prompt">Drag the grain into the dashed circle</p>
+					<p class="next-prompt">Sweep around the edges to reveal your foodshed</p>
+					<button type="button" data-skip onclick={enter}>Skip to planner <ArrowRight size={14} /></button>
+				</div>
+			{:else}
+				<button type="button" class="floating-grain" data-export="no"
+					aria-label="Move maize grain with arrow keys or drag to turn it" {@attach floatingGrain}>
+					<canvas width="112" height="112" aria-hidden="true"></canvas>
+				</button>
+				<div class="planner-tools">
+					<div class="planner-title min-w-0">
+						<TitleBlock
+							{plan}
+							{actor}
+							ontitle={(title) => change({ ...plan, title })}
+							ongoal={() => openPopover('goal', null, '[data-goal]')}
+						/>
+					</div>
+					<div data-export="no">
+						<PlanMenu
+							status={stored ? 'Saved in this browser' : 'Storage unavailable'}
+							onopen={openPlan}
+							onsave={() => downloadPlanFile(plan)}
+							onreset={startOver}
 						/>
 					</div>
 				</div>
-				{#if message}
-					<div
-						class="absolute inset-x-0 top-0 mx-auto flex w-fit max-w-full items-center gap-2 rounded-lg bg-(--world-surface-strong) py-1 pr-1 pl-4"
-						data-export="no"
-					>
-						<p role="alert" class="text-[15px]">{message}</p>
-						<button
-							type="button"
-							aria-label="Dismiss message"
-							class="world-icon-button"
-							onclick={() => (message = '')}
-						>
-							<X size={16} aria-hidden="true" />
+				<div class="planner-dock" data-export="no">
+					{#if !panel && !plan.elements.length}
+						<p class="map-hint">Choose a place or symbol to begin your plan</p>
+					{/if}
+					<div role="group" aria-label="Planner tools">
+						{#each tools as tool (tool.id)}
+							<button
+								type="button"
+								data-open={tool.id}
+								aria-expanded={panel === tool.id}
+								onclick={() => showPanel(panel === tool.id ? null : tool.id)}
+							>
+								<tool.icon size={16} strokeWidth={1.6} aria-hidden="true" />
+								{tool.label}
+								{#if tool.id === 'plan' && total}
+									<span>{total}</span>
+								{/if}
+							</button>
+						{/each}
+					</div>
+				</div>
+				{#if panel}
+					<div data-tray class="planner-shelf">
+						<button type="button" class="world-icon-button" data-export="no" data-close-panel aria-label="Close panel" onclick={() => showPanel(null)}>
+							<X size={18} />
 						</button>
+						{#if panel === 'parts'}
+							<div class="grid gap-5 @4xl:grid-cols-5">
+								{#each zones as zone (zone.id)}
+									<section>
+										<h2 class="mb-2 font-medium">{zone.label}</h2>
+										<div class="flex flex-wrap gap-2">
+											{#each content.elements.filter((item) => (item.subzone === 'food_security' ? 'food_security' : item.id === 'disturbances' ? 'drivers' : item.zone) === zone.id) as element (element.id)}
+												<button
+													type="button"
+													class="world-chip"
+													data-pick={element.id}
+													aria-pressed={plan.elements.includes(element.id)}
+													onclick={() => pickPart(element.id, `[data-pick="${element.id}"]`)}
+												>{element.label}</button>
+											{/each}
+										</div>
+									</section>
+								{/each}
+							</div>
+						{:else if panel === 'plan'}
+							<div data-export="no" class="flex flex-wrap gap-2">
+								{#each plan.elements as id (id)}
+									<button type="button" class="world-chip" data-selected={id}
+										onclick={() => pickPart(id, `[data-selected="${id}"]`)}>
+										{content.elementLabels[id]}
+									</button>
+								{/each}
+							</div>
+							<PlanLegend
+								{content}
+								{plan}
+								{linked}
+								{drawing}
+								onpick={pickCard}
+								onhot={(targets) => (measured = targets)}
+								onpng={downloadImage}
+								oncsv={() => downloadPlanCsv(content, plan)}
+								onfile={() => downloadPlanFile(plan)}
+							/>
+						{:else}
+							<ToolTray
+								{content}
+								{plan}
+								{recommended}
+								{linked}
+								{drag}
+								onpick={pickCard}
+								onall={(kind) => openPopover('all', kind, `[data-all="${kind}"]`)}
+								onhot={(targets) => (measured = targets)}
+							/>
+						{/if}
 					</div>
 				{/if}
-			</div>
-
-			<div data-tray class="min-w-0">
-				{#if sheet}
-					<PlanLegend
-						{content}
-						{plan}
-						{linked}
-						{drawing}
-						onpick={pickCard}
-						onhot={(targets) => (measured = targets)}
-						onpng={downloadImage}
-						oncsv={() => downloadPlanCsv(content, plan)}
-						onfile={() => downloadPlanFile(plan)}
-					/>
-				{:else}
-					<ToolTray
-						{content}
-						{plan}
-						{step}
-						{recommended}
-						{linked}
-						{drag}
-						onpick={pickCard}
-						onall={(kind) => openPopover('all', kind, `[data-all="${kind}"]`)}
-						onhot={(targets) => (measured = targets)}
-					/>
-				{/if}
-			</div>
+			{/if}
+			{#if message}
+				<div class="planner-message" data-export="no">
+					<p role="alert" class="text-[15px]">{message}</p>
+					<button type="button" aria-label="Dismiss message" class="world-icon-button" onclick={() => (message = '')}>
+						<X size={16} aria-hidden="true" />
+					</button>
+				</div>
+			{/if}
 		{/if}
 	</div>
 </div>
@@ -375,6 +442,7 @@
 				id={current.id}
 				onitem={(name) => change(toggleCardItem(plan, current.id, name))}
 				onnote={(note) => change(setCardNote(plan, current.id, note))}
+				onlink={(target) => change(linkCard(plan, current.id, target))}
 				onunlink={(target) => change(unlinkCard(plan, current.id, target))}
 				oncompanion={(ref) =>
 					findCard(plan, ref) ? pickCard(ref) : change(addCard(plan, ref))}

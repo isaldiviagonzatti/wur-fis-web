@@ -80,31 +80,24 @@
 	outline: none;
 }
 
-/* The planner's own world: a foodshed built as a paper model that is painted
-   in as the plan grows. A pale sage paper for the page, a lighter one for the
-   land inside the foodshed, slate ink for text and lines, and one colour per
-   group of the picture (terracotta, plum, teal, gold; green for the land). The
-   same in light and dark mode, and set on the root so that popovers, which are
-   rendered outside the page, carry it too. */
-:root {
-	--world-bg: #e3ebe8;
-	--world-land: #f4f7ee;
-	--world-water: #a9cdd6;
-	--world-terra: #d9694a;
-	--world-plum: #77598f;
-	--world-teal: #2f8f9d;
-	--world-gold: #e5bd45;
-	--world-green: #6e9a5b;
-	--world-ink: #243c4c;
+/* Shared twilight colours for the board and its portalled controls. */
+.planner {
+	--world-terra: #cd604d;
+	--world-plum: #76598f;
+	--world-teal: #287e90;
+	--world-gold: #efc554;
+	--world-green: #84ae7e;
 	--world-line: #4f6878;
 	--world-faint: #a3b4ba;
-	--world-text: #243c4c;
-	--world-muted: #4c6675;
-	--world-accent: #e5bd45;
-	--world-accent-ink: #243c4c;
-	--world-surface: #fbfcf9;
-	--world-surface-strong: #d3dfdb;
-	--world-hairline: rgb(36 60 76 / 0.16);
+	--world-bg: #18313f;
+	--world-text: #fff5e3;
+	--world-muted: #cedfe3;
+	--world-ink: #ffdf9a;
+	--world-accent: #ffd58a;
+	--world-accent-ink: #30243d;
+	--world-hairline: #ffffff29;
+	--world-surface: #18313f;
+	--world-surface-strong: #355666;
 }
 
 /* Controls of the planner's world. Unlayered, so they win over utilities. */
@@ -254,16 +247,33 @@
 
 .world-pop {
 	z-index: 50;
-	width: min(22rem, calc(100vw - 24px));
-	max-height: min(70vh, var(--bits-popover-content-available-height, 70vh));
+	width: min(30rem, calc(100vw - 24px), var(--bits-popover-content-available-width, 100vw));
+	max-height: min(82dvh, var(--bits-popover-content-available-height, 82dvh));
 	overflow-y: auto;
-	padding: 16px;
+	padding: clamp(18px, 3vw, 26px);
 	border: 1px solid var(--world-hairline);
 	border-radius: 12px;
 	background: var(--world-surface);
 	color: var(--world-text);
-	font-size: 15px;
+	font-size: 1.125rem;
+	line-height: 1.55;
 	box-shadow: 0 8px 28px rgb(36 60 76 / 0.18);
+}
+
+.world-pop h2 {
+	font-size: 1.375rem;
+	line-height: 1.3;
+}
+
+.world-pop :is(.text-sm, .world-input, .world-link, .world-chip) {
+	font-size: 1rem;
+	line-height: 1.45;
+}
+
+.world-pop .world-chip {
+	min-height: 40px;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 .world-pop:focus {
@@ -280,6 +290,8 @@
 }
 
 [data-slot='dialog-content'].world-dialog {
+	max-height: calc(100dvh - 32px);
+	overflow-y: auto;
 	border: 1px solid var(--world-hairline);
 	background: var(--world-surface);
 	color: var(--world-text);
@@ -313,19 +325,246 @@
 	}
 }
 
-/* One screen: the title and guide, the picture taking what is left, the legend. */
+/* The grain, the map and its controls share a single sky. */
+.world-pop select, [data-slot='dialog-content'].world-dialog { color-scheme: dark; }
+.world-pop, [data-slot='dialog-content'].world-dialog { box-shadow: 0 16px 70px #100e2e66; }
 .planner-board {
+	position: relative;
+	isolation: isolate;
 	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	/* The picture takes the room that is left, and gives some up when the legend grows,
-	   so that picture and legend stay on one screen. */
-	grid-template-rows: auto minmax(clamp(440px, 54dvh, 820px), 1fr) auto;
-	align-content: start;
-	row-gap: 12px;
-	min-height: calc(100dvh - var(--header-height));
-	padding-block: 16px;
+	grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+	height: max(540px, calc(100dvh - var(--header-height)));
+	color: var(--world-text);
+	background:
+		radial-gradient(ellipse at 50% 49%, #db926533, transparent 53%),
+		radial-gradient(ellipse at 50% 115%, #739f9d55, transparent 64%),
+		linear-gradient(#162f3d, var(--brand) 32%, #355869 65%, #466e7d 86%, #254553);
 }
 
-.planner-board[data-exporting] .planner-title {
-	grid-column: 1 / -1;
+.planner-board::after,
+.planner-board > .dust,
+.planner-board > [data-reveal] {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
 }
+.planner-board::after {
+	content: '';
+	background-image: var(--film);
+	z-index: 1;
+}
+.planner-board > .dust { z-index: -1; }
+.planner-board > [data-reveal] {
+	touch-action: none;
+	pointer-events: auto;
+	z-index: 2;
+}
+[data-reveal][data-held] { cursor: none; }
+.planner-board > .invitation {
+	position: absolute;
+	z-index: 3;
+	inset: auto 0 4%;
+	text-align: center;
+	font-size: 13px;
+	letter-spacing: .085em;
+	pointer-events: none;
+	text-shadow: 0 1px 5px #221737;
+}
+.invitation button {
+	display: inline-flex;
+	align-items: center;
+	gap: 9px;
+	pointer-events: auto;
+	text-transform: uppercase;
+	font-size: 11px;
+	letter-spacing: .16em;
+	min-height: 44px;
+	cursor: pointer;
+}
+.invitation button:hover { color: #ffe198; }
+.planner-board > .pickup {
+	position: absolute;
+	z-index: 3;
+	translate: -50% -50%;
+	border-radius: 50%;
+	touch-action: none;
+	cursor: grab;
+}
+[data-reveal]:is([data-dragging], [data-held]) + .pickup {
+	pointer-events: none;
+}
+[data-reveal][data-dragging] { cursor: grabbing; }
+[data-reveal][data-held] + .pickup:focus-visible { outline: none; }
+[data-reveal][data-held] + .pickup:focus-visible ~ .invitation .next-prompt {
+	text-decoration: underline;
+	text-underline-offset: 5px;
+}
+
+.planner-board > .planner-stage {
+	grid-area: 1 / 1;
+	min-height: 0;
+}
+.planner-board[data-opening] .planner-stage { clip-path: circle(0); }
+.stage-frame {
+	position: absolute;
+	inset: 53px 0 81px;
+	overflow: visible;
+}
+.planner-board > .planner-tools {
+	grid-area: 1 / 1;
+	display: flex;
+	align-self: start;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 18px var(--page-gutter);
+	pointer-events: none;
+	z-index: 2;
+}
+.planner-tools > * { pointer-events: auto; }
+@media (prefers-reduced-motion: no-preference) {
+	.planner-tools, .planner-dock { animation: settle 640ms ease-out; }
+	@keyframes settle {
+		from { opacity: 0; }
+		to { opacity: 1; }
+	}
+}
+.planner-title { width: min(27vw, 22rem); }
+.planner-title [data-goal] {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.planner-tools .world-button { border: none; border-radius: 50px; }
+.planner-tools [role='status'] { padding-inline-end: 10px; }
+.planner-board > .planner-dock {
+	grid-area: 1 / 1;
+	place-self: end center;
+	margin-bottom: 20px;
+	text-align: center;
+	z-index: 2;
+}
+.map-hint {
+	margin-bottom: 9px;
+	color: #fff4e8;
+	font-size: 13px;
+	letter-spacing: .03em;
+	text-shadow: 0 1px 5px #35213b;
+}
+.planner-dock [role='group'] {
+	display: inline-flex;
+	border-radius: 99px;
+	gap: 3px;
+	padding: 4px;
+	background: #142d3ce0;
+	border: 1px solid #fff4e042;
+	box-shadow: 0 5px 25px #21133638;
+}
+.planner-dock button {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	border-radius: 99px;
+	font-size: 14px;
+	padding: 0 17px;
+	min-height: 40px;
+	cursor: pointer;
+}
+.planner-dock button:hover { background: #fff1da1c; }
+.planner-dock button[aria-expanded='true'] {
+	background: #ffe2a9;
+	color: #2e213f;
+}
+.planner-dock button span { font-size: 12px; font-variant-numeric: tabular-nums; }
+.planner-board > .planner-shelf {
+	z-index: 2;
+	background: #142d3cf7;
+	overflow: auto;
+	max-height: 35dvh;
+	grid-area: 2 / 1;
+	border-top: 1px solid var(--world-hairline);
+	padding: 18px max(76px, var(--page-gutter)) 22px var(--page-gutter);
+}
+.planner-shelf > [data-close-panel] { position: absolute; top: 12px; right: 24px; }
+.planner-shelf [data-legend] { margin-top: 14px; }
+.planner-board > .planner-message {
+	position: absolute;
+	z-index: 4;
+	top: 18px;
+	left: 50%;
+	transform: translateX(-50%);
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 6px 6px 6px 16px;
+	background: var(--world-surface-strong);
+	border-radius: 12px;
+}
+
+.world-dialog .world-button.primary {
+	background: var(--world-ink);
+	color: var(--world-surface);
+}
+@media (max-width: 800px) {
+	.planner-title { width: 52%; }
+	.planner-tools .world-button { padding: 4px; }
+	.planner-tools [role='status'] { padding: 0; font-size: 11px; }
+	.planner-board > .planner-shelf { padding: 14px 52px 54px 14px; }
+	.planner-shelf > [data-close-panel] { right: 10px; }
+	.planner-board > .planner-dock { margin-bottom: 60px; }
+	.stage-frame { inset-block: 110px 145px; }
+	.planner-board:has([data-tray]) .stage-frame { inset-block: 113px 65px; }
+	.planner-board:has([data-tray]) .planner-dock { margin-bottom: 8px; }
+	.planner-board:has([data-tray]) .map-hint { display: none; }
+	.planner-dock button { font-size: 13px; gap: 5px; padding: 0 10px; }
+	.map-hint { font-size: 12px; }
+}
+@media (max-width: 729px) and (max-height: 740px) {
+	.planner-board > .planner-tools { padding-top: 6px; }
+	.planner-board > .planner-shelf { max-height: 31dvh; }
+	.planner-board:has([data-tray]) .stage-frame { inset-block: 94px 62px; }
+	.planner-board > .planner-dock { margin-bottom: 42px; }
+}
+@media (max-height: 590px) {
+	.planner-board[data-opening] { height: calc(100dvh - var(--header-height)); }
+	[data-opening] .stage-frame { inset-block: 12px 48px; }
+	.planner-board > .invitation { bottom: 0; }
+}
+@media (max-width: 370px) {
+	.planner-dock button svg { display: none; }
+}
+.planner-board[data-exporting] {
+	height: auto;
+	background: #243c4c;
+}
+.planner-board[data-exporting]::after { display: none; }
+.planner-board[data-exporting] .planner-title { width: 100%; }
+.planner-board[data-exporting] .planner-title [data-goal] { white-space: normal; }
+.planner-board[data-exporting] .planner-tools { padding: 0; }
+.planner-board[data-exporting] .planner-stage { grid-area: 2 / 1; }
+.planner-board[data-exporting] .stage-frame { inset: 0; }
+.planner-board[data-exporting] .planner-shelf {
+	grid-area: 3 / 1;
+	max-height: none;
+	padding: 0;
+	background: transparent;
+	overflow: visible;
+}
+
+.planner-board > .floating-grain {
+	position: absolute;
+	z-index: 1;
+	width: 56px;
+	height: 56px;
+	transform: translate(-50%, -50%);
+	cursor: grab;
+	touch-action: none;
+	border-radius: 50%;
+	background: radial-gradient(circle, #ffbe5340, transparent 70%);
+}
+.floating-grain:active { cursor: grabbing; }
+.floating-grain canvas { width: 100%; height: 100%; pointer-events: none; }
+[data-reveal][data-held] ~ .invitation .first-prompt,
+[data-reveal]:not([data-held]) ~ .invitation .next-prompt { display: none; }

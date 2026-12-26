@@ -1,63 +1,12 @@
-<!--
-  FoodshedStage — the planner's picture: a foodshed as a small model world,
-  drawn in one isometric view. The city is at its centre; fields, a farm, a
-  mill, a market, a compost yard, roads and a lake port lie around it, inside
-  the foodshed's boundary. The model starts as white paper, and whatever is put
-  in the plan is painted in.
-
-  What is not a thing rides as beads on a coloured band around the foodshed:
-  long-term changes on the left, shocks above, outcomes on the right, and the
-  ways to cope on the boundary itself, which they turn into a solid ring. Each
-  band shows how far its group reaches.
-
-  `labels`, `hints`: element id -> name, and -> one line shown while pointing at it.
-  `selected`: element ids in the plan.
-  `spotlight`: groups to bring forward ('activities', 'drivers', 'shocks',
-    'resilience', 'outcomes'), or null for all. Everything stays clickable.
-  `sheet`: the finished plan; beads that are not in it are left out.
-  `hot`: element ids to highlight from outside. `badges`: element id -> a count.
-  `dropTarget`: the element under something being dragged onto the picture.
-  `onpick(id)`, `onhover(id | null)`.
-  Each part is one button, `[data-part]`; a thing's drawing is `[data-art]`, a second way to
-  press it. Popovers anchor to the `[data-anchor]` inside a `[data-part]`, which never moves.
--->
+<!-- The live foodshed. The kernel uncovers this SVG before its controls appear.
+     Selected places take on colour. The export only labels selected parts. -->
 <script module>
 	import { ELEMENT_ICONS } from '$lib/planner/element-icons.js';
+	import { CX, CY, round, radians, line, onRing, onOrbit, RING } from '$lib/planner/boundary.js';
 
-	// The picture's own box; the ground, a road and a river are drawn beyond it,
-	// so that they fill whatever room the page gives around it.
 	const VIEW = [20, 14, 1372, 576];
-	const CX = 720;
-	const CY = 316;
-	const RX = 440;
-	const RY = 207;
 	const R = 23;
 
-	const round = (n) => Math.round(n * 10) / 10;
-	const radians = (degrees) => (degrees * Math.PI) / 180;
-
-	// --- The boundary and the bands around it (in the picture's own coordinates) ---
-
-	// The boundary is an ellipse with a slow wobble, so that it reads as land, not as a plate.
-	const wobble = (t) =>
-		0.03 * Math.sin(3 * t + 0.6) + 0.02 * Math.sin(5 * t + 2.1) + 0.012 * Math.sin(2 * t + 4);
-	// A point at `degrees` (0 = east, 90 = south) on the boundary pushed out by `out`
-	// sideways and `up` vertically, the wobble fading by `fade`.
-	function around(degrees, out = 0, fade = 1, up = out) {
-		const t = radians(degrees);
-		const f = 1 + wobble(t) * fade;
-		return [round(CX + (RX + out) * f * Math.cos(t)), round(CY + (RY + up) * f * Math.sin(t))];
-	}
-	const onRing = (degrees, out = 0) => around(degrees, out);
-	const onOrbit = (degrees) => around(degrees, 112, 0.4, 62);
-
-	function line(point, from, to, step = 3) {
-		const points = [];
-		for (let a = from; a < to; a += step) points.push(point(a));
-		points.push(point(to));
-		return `M${points.map((p) => p.join(' ')).join(' L')}`;
-	}
-	const RING = `${line((a) => onRing(a), -90, 267)} Z`;
 
 	const bead = (point, label) => (id, degrees) => {
 		const [x, y] = point(degrees);
@@ -81,17 +30,25 @@
 			tokens: [{ ...bead(onOrbit, 'right')('disturbances', -90), oneLine: true }]
 		},
 		{
-			id: 'outcomes',
-			title: 'Outcomes',
-			band: line(onOrbit, -52, 47),
-			at: [onOrbit(-50)[0] + 8, onOrbit(-50)[1] - 44, 'middle'],
+			id: 'security',
+			title: 'Food security outcomes',
+			band: line(onOrbit, -52, -10),
+			at: [1086, 62, 'middle'],
 			tokens: [
 				['availability', -50],
 				['access', -35.5],
 				['utilisation', -21],
-				['stability', -6.5],
-				['economic', 12],
-				['social', 26.5],
+				['stability', -9]
+			].map((entry) => bead(onOrbit, 'right')(...entry))
+		},
+		{
+			id: 'outcomes',
+			title: 'Other outcomes',
+			band: line(onOrbit, 14, 46),
+			at: [1270, 332, 'middle'],
+			tokens: [
+				['economic', 14],
+				['social', 29],
 				['environmental', 45]
 			].map((entry) => bead(onOrbit, 'right')(...entry))
 		},
@@ -99,7 +56,7 @@
 			id: 'resilience',
 			title: 'Ways to cope',
 			band: line((a) => onRing(a), 28, 152),
-			at: [CX, onRing(90)[1] + 36, 'middle'],
+			at: [CX, onRing(90)[1] + 22, 'middle'],
 			tokens: [
 				['transformative', 150],
 				['adaptive', 129],
@@ -114,7 +71,24 @@
 			}))
 		}
 	];
-	const RESILIENCE = GROUPS[3].tokens.map((token) => token.id);
+	// Stack the arcs in portrait so all symbols stay on screen at a touchable size.
+	function arc(id, title, tokens, y, spacing, center = CX) {
+		const row = tokens.map((token, i) => {
+			const n = i - (tokens.length - 1) / 2;
+			return { ...token, x: center + n * spacing, y: y + (y < CY ? 1 : -1) * n * n * 4 };
+		});
+		return {
+			id, title, tokens: row, at: [center, y - 78, 'middle'],
+			band: 'M' + row.map(({ x, y }) => x + ' ' + y).join('L')
+		};
+	}
+	const PORTRAIT = [
+		arc('security', 'Food security', GROUPS[2].tokens, -90, 116, 522),
+		arc('outcomes', 'Other outcomes', GROUPS[3].tokens, -90, 116, 971),
+		arc('drivers', 'Change and risk', [...GROUPS[0].tokens, ...GROUPS[1].tokens], 76, 147),
+		arc('resilience', 'Ways to cope', GROUPS[4].tokens, 690, 130)
+	];
+	const RESILIENCE = GROUPS[4].tokens.map((token) => token.id);
 	const SHOCK = GROUPS[1].tokens[0];
 
 	// A dotted line between a bead on the outer band and the boundary.
@@ -126,7 +100,7 @@
 		return outward ? `M${x} ${y} L${far}` : `M${far} L${x} ${y}`;
 	}
 	const INFLOWS = GROUPS[0].tokens.map((token) => ({ id: token.id, d: reach(token, false) }));
-	const OUTFLOWS = GROUPS[2].tokens.map((token) => ({ id: token.id, d: reach(token, true) }));
+	const OUTFLOWS = [...GROUPS[2].tokens, ...GROUPS[3].tokens].map((token) => ({ id: token.id, d: reach(token, true) }));
 	const BOLTS = ['M-26 0 l-10 12 h10 l-10 14', 'M0 3 l-6 11 h10 l-6 12', 'M26 0 l10 12 h-10 l10 14'];
 
 	// --- The model world: ground coordinates (x to the lower right, y to the lower left, z up) ---
@@ -134,7 +108,6 @@
 	const KY = 0.47;
 	const KZ = 1.25;
 	const P = (x, y, z = 0) => [round(CX + x - y), round(CY + (x + y) * KY - z * KZ)];
-	const under = (sx, sy) => [(sx - CX + (sy - CY) / KY) / 2, ((sy - CY) / KY - (sx - CX)) / 2];
 	const poly = (...points) => `M${points.map((p) => p.join(' ')).join('L')}Z`;
 	const solid = (m, ...faces) => ({ m, faces });
 
@@ -318,8 +291,8 @@
 	const STREETS = [-62, -34, 10, 38];
 	const HEIGHTS = [
 		[20, 32, 38, 0],
-		[28, 56, 72, 34],
-		[36, 64, 50, 28],
+		[25, 61, 93, 34],
+		[39, 75, 43, 26],
 		[0, 30, 26, 0]
 	];
 	const WALLS = [
@@ -337,8 +310,11 @@
 			const wall = WALLS[j][i];
 			if (h) {
 				CITY.push(box(wall, x, y, BLOCK, BLOCK, h), ...windowsOf(x, y, BLOCK, BLOCK, h, i + j));
-				if (h > 45) CITY.push(box(wall, x + 6, y + 6, 12, 12, 6, h));
-				else if (h > 30) CITY.push(plot('green', x + 4, y + 4, 16, 16, 1, true, h));
+				if (h > 45) {
+					CITY.push(box('slate', x + 3, y + 3, 18, 18, 5, h), box(wall, x + 7, y + 7, 10, 10, 4, h + 5));
+					if (h > 70) CITY.push(box('steel', x + 11, y + 11, 1, 1, 13, h + 9));
+				}
+				else if (h < 31) CITY.push(...roofX('terra', wall, x, y, BLOCK, BLOCK, h, 8));
 			} else if (i === 0) {
 				CITY.push(plot('green', x, y, BLOCK, BLOCK, 1));
 			} else {
@@ -401,9 +377,9 @@
 	})();
 
 	// What moves goods: a truck on the road from the farm, and a boat on the lake.
-	const TRUCK = [box('cream', -170, -6, 22, 12, 12, 3), box('terra', -147, -6, 9, 12, 9, 3)];
-	const WHEELS = [P(-164, 6, 2), P(-144, 6, 2)];
-	const TRUCK_RUN = P(-74, 0).map((v, i) => round(v - P(-138, 0)[i]));
+	const TRUCK = [box('cream', -158, -5, 17, 10, 10, 3), box('terra', -140, -5, 8, 10, 8, 3)];
+	const WHEELS = [P(-153, 5, 2), P(-137, 5, 2)];
+	const TRUCK_RUN = P(-104, 0).map((v, i) => round(v - P(-132, 0)[i]));
 	const BOAT = [
 		box('hull', 184, -3, 42, 14, 5),
 		box('terra', 188, -1, 10, 10, 7, 5),
@@ -414,6 +390,15 @@
 
 	// The ground: two roads through the city, a lake at the end of one, a river out of it.
 	const strip = (x0, y0, x1, y1) => poly(P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1));
+	// Long shadows fall from the buildings towards the front edge.
+	const SHADOWS = [
+		[-212, 16, 56, 36, 21], [12, -226, 60, 40, 17],
+		[-62, -62, 124, 124, 18], [80, 14, 46, 34, 10]
+	].map(([x, y, w, h, depth]) => poly(
+		P(x, y + h), P(x + w, y + h), P(x + w, y),
+		P(x + w + depth * 1.6, y + depth * .45), P(x + w + depth * 1.6, y + h + depth * .45),
+		P(x + depth * 1.6, y + h + depth * .45)
+	)).join('');
 	const ROADS = [strip(-175, -7, 152, 7), strip(-7, -186, 7, 150)];
 	const ROAD_OUT = strip(-1400, -7, -175, 7);
 	const LAKE = (() => {
@@ -425,7 +410,7 @@
 		}
 		return `M${points.join('L')}Z`;
 	})();
-	const RIVER = 'M1004 452 C1040 468 1058 498 1070 536 S1098 650 1160 820';
+	const RIVER = 'M985 440 C1050 469 1016 520 1060 579 S1080 702 1150 850 S1190 1200 1160 1600';
 	const RIPPLES = [
 		[262, -16],
 		[286, 18],
@@ -450,26 +435,29 @@
 		...woods(1, 1, 150, 150, 2),
 		...woods(1, -1, 150, 150, 0, 14, 42)
 	];
-	// A few trees beyond the foodshed: [x, y, size, conifer], in the picture's own coordinates.
-	const WILD = [
-		[330, 84, 1, false],
-		[352, 96, 0.8, true],
-		[1250, 560, 1, false],
-		[1276, 548, 0.8, true],
-		[96, 470, 0.9, true],
-		[250, 548, 0.9, false],
-		[1340, 60, 0.9, false],
-		[560, 44, 0.8, true]
-	].map(([sx, sy, size, conifer]) => tree(...under(sx, sy), size, conifer));
+	// Scattered points of light along the edges of the fields and the river.
+	const LIGHTS = Array.from({ length: 142 }, (_, i) => {
+		const a = i * 137.508;
+		const [x, y] = onRing(a, -26 - 92 * Math.sin(i * 24) ** 2);
+		return 'M' + x + ' ' + y + 'h' + (i % 3 + .4);
+	}).join('');
+	const CONTOURS = Array.from({ length: 12 }, (_, i) =>
+		line(a => onRing(a, -10 - 5 * i + 6 * Math.sin(radians(a * 11 + i * 4))), -90, 270)
+	);
+	const PINES = Array.from({ length: 120 }, (_, i) => {
+		const [x, y] = onRing(187 + i * 1.36, -26 - 50 * Math.sin(i * 17) ** 2);
+		const h = 4 + 19 * Math.sin(i * 11) ** 4;
+		return poly([x - h * .21, y], [x, round(y - h)], [x + h * .21, y]);
+	}).join('');
 
 	// Where each thing's name tag sits.
 	const THINGS = [
-		{ id: 'production', tag: [440, 296], pin: [500, 268] },
-		{ id: 'processing', tag: [786, 206], pin: [932, 240] },
+		{ id: 'production', tag: [466, 287], pin: [500, 268] },
+		{ id: 'processing', tag: [892, 167], pin: [932, 240] },
 		{ id: 'distribution', tag: [884, 368], pin: [896, 402] },
-		{ id: 'retailing_marketing', tag: [694, 424], pin: [792, 392] },
-		{ id: 'consumption', tag: [636, 190], pin: [721, 236] },
-		{ id: 'waste_management', tag: [470, 410], pin: [548, 372] }
+		{ id: 'retailing_marketing', tag: [735, 426], pin: [792, 392] },
+		{ id: 'consumption', tag: [660, 166], pin: [721, 236] },
+		{ id: 'waste_management', tag: [515, 403], pin: [548, 372] }
 	];
 
 	// The width of a name set in Inter at 16px, near enough to size the plate behind it.
@@ -499,9 +487,6 @@
 		...GROUPS.flatMap((group) => group.tokens.map((token) => token.id))
 	];
 
-	// A step moves the view a little towards what it is about: [zoom, right, down].
-	const CAMERAS = { activities: [1.03, 0, 2] };
-
 	/** A label on one line, or split in two near its middle when it is long. */
 	function lines(label, oneLine) {
 		if (oneLine || label.length < 15 || !label.includes(' ')) return [label];
@@ -518,9 +503,10 @@
 	let {
 		labels = {},
 		hints = {},
+		guidance = {},
 		selected = [],
-		spotlight = null,
 		sheet = false,
+		compact = false,
 		hot = [],
 		badges = {},
 		dropTarget = null,
@@ -533,17 +519,12 @@
 	// The hint of the thing pointed at, placed under its name (or above, low in the picture).
 	let tip = $state.raw(null);
 
+	const portrait = $derived(compact && !sheet);
+	const groups = $derived(portrait ? PORTRAIT : GROUPS);
 	const chosen = $derived(new Set(selected));
 	const lit = $derived(new Set([...hot, hovered, dropTarget].filter(Boolean)));
-	const bright = $derived(spotlight ? new Set(spotlight) : null);
 	const cope = $derived(RESILIENCE.filter((id) => chosen.has(id)).length);
-	const camera = $derived.by(() => {
-		const [zoom, right, down] = (spotlight?.length === 1 && CAMERAS[spotlight[0]]) || [1, 0, 0];
-		return `translate(${round(CX * (1 - zoom) + right)}px, ${round(CY * (1 - zoom) + down)}px) scale(${zoom})`;
-	});
-
 	const name = (id) => labels[id] ?? id.replaceAll('_', ' ');
-	const dim = (group) => bright !== null && !bright.has(group);
 
 	function point(id, node = id && root?.querySelector(`[data-part="${id}"]`)) {
 		hovered = id;
@@ -553,10 +534,22 @@
 		const frame = root.getBoundingClientRect();
 		const low = box.bottom - frame.top > frame.height * 0.74;
 		tip = {
-			text: hints[id],
+			text: portrait ? name(id) : hints[id],
 			left: Math.min(Math.max(box.left + box.width / 2 - frame.left, 140), frame.width - 140),
 			top: low ? box.top - frame.top - 10 : box.bottom - frame.top + 10,
 			above: low
+		};
+	}
+
+	function explain(event, group) {
+		const box = event.currentTarget.getBoundingClientRect();
+		const frame = root.getBoundingClientRect();
+		const above = box.top > frame.top + frame.height / 2;
+		tip = {
+			text: guidance[group.id],
+			left: Math.max(140, Math.min(frame.width - 140, box.left + box.width / 2 - frame.left)),
+			top: (above ? box.top - 10 : box.bottom + 10) - frame.top,
+			above
 		};
 	}
 
@@ -593,8 +586,8 @@
 
 {#snippet badge(id, x, y)}
 	{#if badges[id]}
-		<g class="badge" transform="translate({x} {y})">
-			<circle r="10" />
+		<g class="badge" pointer-events="none" transform="translate({x} {y})">
+			<circle r="11" />
 			<text y="0.5">{badges[id]}</text>
 		</g>
 	{/if}
@@ -602,7 +595,7 @@
 
 {#snippet button(id, kind, body)}
 	<g
-		class={[kind, chosen.has(id) && 'chosen', lit.has(id) && 'lit', dropTarget === id && 'drop']}
+		class={[kind, chosen.has(id) && 'chosen', (sheet || hovered === id) && 'named', lit.has(id) && 'lit', dropTarget === id && 'drop']}
 		data-part={id}
 		role="button"
 		tabindex="0"
@@ -637,17 +630,19 @@
 {#snippet tag(spec)}
 	{@const text = lines(name(spec.id), false)}
 	{@const plate = plateOf(spec, text)}
+	{@const expanded = !portrait && (sheet || hovered === spec.id)}
 	{#snippet body()}
 		<path class="stem" d={plate.stem} />
 		<circle class="pin" cx={spec.pin[0]} cy={spec.pin[1]} r="3" />
-		<g class="tag" data-anchor transform="translate({spec.tag[0]} {spec.tag[1]})">
+		<g class="tag" data-anchor transform="translate({spec.tag[0]} {spec.tag[1]}) scale({portrait ? 2.45 : 1})">
+			<circle class="target" r="22" />
 			<rect class="plate" x="-15" y={-plate.h / 2} width={plate.w} height={plate.h} rx="15" />
-			<circle class="mark" r="9" />
+			<circle class="mark" r="11" />
 			<path class="sign" d={chosen.has(spec.id) ? 'M-4 0 l3 3.4 l5.4 -6.8' : 'M-4 0 h8 M0 -4 v8'} />
 			{#each text as row, i (i)}
 				<text x="16" y={(i - (text.length - 1) / 2) * 18 + 0.5}>{row}</text>
 			{/each}
-			{@render badge(spec.id, plate.w - 19, -plate.h / 2 + 2)}
+			{@render badge(spec.id, expanded ? plate.w - 19 : (portrait ? 10 : 14), expanded ? -plate.h / 2 + 2 : (portrait ? -10 : -14))}
 		</g>
 	{/snippet}
 	{#if !sheet || chosen.has(spec.id)}
@@ -659,7 +654,7 @@
 	{@const Icon = ELEMENT_ICONS[spec.id]}
 	{@const text = lines(name(spec.id), spec.oneLine)}
 	{#snippet body()}
-		<g transform="translate({spec.x} {spec.y})">
+		<g transform="translate({spec.x} {spec.y}) scale({portrait ? 2 : 1})">
 			<circle class="disc" data-anchor r={R} />
 			{#if Icon}
 				<Icon x="-11" y="-11" size="22" strokeWidth="1.9" aria-hidden="true" />
@@ -738,70 +733,91 @@
 	</g>
 {/snippet}
 
-<div class="stage" bind:this={root}>
+<div class="stage" {@attach (node) => { root = node; }}>
 	<svg
-		viewBox={VIEW.join(' ')}
+		viewBox={portrait ? '240 -210 960 1052' : VIEW.join(' ')}
+		class={portrait ? 'portrait' : undefined}
 		preserveAspectRatio="xMidYMid meet"
 		role="group"
 		aria-label="A foodshed and what shapes it"
-		data-spotlight={spotlight ? spotlight.join(' ') : 'all'}
+		data-map
 	>
 		<defs>
+			<linearGradient id="approach" gradientUnits="userSpaceOnUse" x1="30" x2="400" y1="0" y2="0">
+				<stop stop-color="#a4bac4" stop-opacity="0" />
+				<stop offset="1" stop-color="#a4bac4" stop-opacity=".55" />
+			</linearGradient>
+			<linearGradient id="earth" x2="0" y2="1">
+				<stop stop-color="#f1bcac" />
+				<stop offset=".31" stop-color="#8fa6ae" />
+				<stop offset=".76" stop-color="#607e8e" />
+				<stop offset="1" stop-color="#354f64" />
+			</linearGradient>
+			<linearGradient id="water" x2=".8" y2="1">
+				<stop stop-color="#ffcead" />
+				<stop offset=".35" stop-color="#8ab8c6" />
+				<stop offset="1" stop-color="#416579" />
+			</linearGradient>
 			<clipPath id="stage-world"><path d={RING} /></clipPath>
 		</defs>
 
-		<g class="camera" style:transform={camera}>
-			<!-- The land beyond the foodshed, which runs off the page. -->
-			<g class="beyond" aria-hidden="true">
+		<g>
+			<g class="routes" aria-hidden="true">
 				<path class="road" d={ROAD_OUT} />
 				<path class="river" d={RIVER} />
-				{@render grove(WILD)}
 			</g>
-
 			<!-- The bands the beads ride on, and what passes between them and the foodshed. -->
-			{#each GROUPS as group (group.id)}
+			{#each groups as group (group.id)}
 				{@const any = group.tokens.some((spec) => chosen.has(spec.id))}
 				{#if !sheet || any}
-					<path class={['band', dim(group.id) && 'dim']} data-group={group.id} d={group.band} />
+					<path class="band" data-group={group.id} d={group.band} />
 				{/if}
 			{/each}
-			<g class={['flows', dim('drivers') && 'dim']} data-group="drivers">
-				{#each INFLOWS as flow (flow.id)}
-					{#if !sheet || chosen.has(flow.id)}
-						<path class={['reach', chosen.has(flow.id) && 'on']} d={flow.d} />
-					{/if}
-				{/each}
-			</g>
-			<g class={['flows', dim('outcomes') && 'dim']} data-group="outcomes">
-				{#each OUTFLOWS as flow (flow.id)}
-					{#if !sheet || chosen.has(flow.id)}
-						<path class={['reach', chosen.has(flow.id) && 'on']} d={flow.d} />
-					{/if}
-				{/each}
-			</g>
-			{#if !sheet || chosen.has('disturbances')}
-				<g
-					class={['bolts', chosen.has('disturbances') && 'on', dim('shocks') && 'dim']}
-					transform="translate({SHOCK.x} {SHOCK.y + R + 5})"
-				>
-					{#each BOLTS as d (d)}
-						<path {d} pathLength="1" />
+			{#if !portrait}
+				<g class="flows" data-group="drivers">
+					{#each INFLOWS as flow (flow.id)}
+						{#if !sheet || chosen.has(flow.id)}
+							<path class={['reach', chosen.has(flow.id) && 'on']} d={flow.d} />
+						{/if}
 					{/each}
 				</g>
+				<g class="flows" data-group="outcomes">
+					{#each OUTFLOWS as flow (flow.id)}
+						{#if !sheet || chosen.has(flow.id)}
+							<path class={['reach', chosen.has(flow.id) && 'on']} d={flow.d} />
+						{/if}
+					{/each}
+				</g>
+				{#if !sheet || chosen.has('disturbances')}
+					<g
+						class={['bolts', chosen.has('disturbances') && 'on']}
+						transform="translate({SHOCK.x} {SHOCK.y + R + 5})"
+					>
+						{#each BOLTS as d (d)}
+							<path {d} pathLength="1" />
+						{/each}
+					</g>
+				{/if}
 			{/if}
 
 			<!-- The foodshed. -->
-			<g class={['world', dim('activities') && 'dim']}>
+			<g class={["world", chosen.has("environmental") && "verdant"]}>
 				<path class="ground" d={RING} />
 				<g clip-path="url(#stage-world)">
 					<g class="scenery">
+						{#each CONTOURS as d (d)}
+							<path class="contour" {d} />
+						{/each}
+						<path class="pines" d={PINES} />
 						<path class="road" d={ROAD_OUT} />
+						<path class="long-shadow" d={SHADOWS} />
 						{#each ROADS as d (d)}
 							<path class="road" {d} />
 						{/each}
 						<path class="river" d={RIVER} />
 						<path class="lake" d={LAKE} />
 						<path class="ripple" d={RIPPLES} />
+						<path class="lights" d={LIGHTS} />
 						{#each LANES as path (path.id)}
 							{#if chosen.has(path.id)}
 								<path class="travel" d={path.d} />
@@ -809,16 +825,16 @@
 						{/each}
 					</g>
 					<g class="things">
+						{@render thing('distribution', transport)}
 						{@render thing('production', farm)}
 						{@render thing('processing', mill)}
 						{@render thing('consumption', city)}
 						{@render thing('waste_management', compost)}
 						{@render thing('retailing_marketing', market)}
-						{@render thing('distribution', transport)}
 					</g>
 					<g class="scenery">{@render grove(WOODS)}</g>
 				</g>
-				<path class="ring" d={RING} />
+				<path class="ring" data-boundary d={RING} />
 				<path
 					class="shield"
 					d={RING}
@@ -834,13 +850,24 @@
 			</g>
 
 			<!-- What is not a thing. -->
-			{#each GROUPS as group (group.id)}
+			{#each groups as group (group.id)}
 				{@const any = group.tokens.some((spec) => chosen.has(spec.id))}
-				<g class={['group', dim(group.id) && 'dim']} data-group={group.id}>
+				<g class="group" data-group={group.id}>
 					{#if group.title && (!sheet || any)}
 						<text class="title" x={group.at[0]} y={group.at[1]} text-anchor={group.at[2]}
-							>{group.title}</text
-						>
+							role="button" tabindex="0" aria-label={group.title + '. ' + guidance[group.id]}
+							onpointerenter={(event) => explain(event, group)}
+							onpointerleave={() => tip = null}
+							onfocus={(event) => explain(event, group)}
+							onblur={() => tip = null}
+							onclick={(event) => explain(event, group)}
+							onkeydown={(event) => {
+								if (event.key === 'Escape') tip = null;
+								if (event.key === 'Enter' || event.key === ' ') {
+									event.preventDefault();
+									explain(event, group);
+								}
+							}}>{group.title.toUpperCase()}</text>
 					{/if}
 					{#each group.tokens as spec (spec.id)}
 						{@render token(spec)}
@@ -859,21 +886,16 @@
 
 <style>
 	.stage {
-		--ink: var(--world-ink, #243c4c);
+		--ink: #152f40;
 		--line: var(--world-line, #4f6878);
-		--faint: var(--world-faint, #a3b4ba);
-		--land: var(--world-land, #f4f7ee);
-		--page: var(--world-bg, #e3ebe8);
 		--gold: var(--world-gold, #e5bd45);
 		--terra: var(--world-terra, #d9694a);
 		--teal: var(--world-teal, #2f8f9d);
 		--plum: var(--world-plum, #77598f);
-		--green: var(--world-green, #6e9a5b);
-		/* The model before it is painted: white paper with a soft shade. */
-		--paper-t: #fdfefc;
-		--paper-l: #eef2ee;
-		--paper-r: #dfe6e2;
-		--paper-line: #b3c1c2;
+		--paper-t: #ede0d9;
+		--paper-l: #a7bac2;
+		--paper-r: #405e72;
+		--paper-line: #425f71;
 		--ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 		position: relative;
 		width: 100%;
@@ -884,7 +906,6 @@
 		display: block;
 		width: 100%;
 		height: 100%;
-		/* The land beyond the picture's box fills the page around it. */
 		overflow: visible;
 		fill: none;
 		stroke: var(--line);
@@ -900,16 +921,6 @@
 		pointer-events: none;
 	}
 
-	.camera {
-		transition: transform 700ms var(--ease);
-	}
-
-	.dim {
-		opacity: 0.5;
-	}
-	.world.dim {
-		opacity: 0.72;
-	}
 	.group,
 	.band,
 	.flows,
@@ -927,7 +938,7 @@
 		--hue: var(--plum);
 		--on-hue: #fff;
 	}
-	[data-group='outcomes'] {
+	[data-group='security'], [data-group='outcomes'] {
 		--hue: var(--teal);
 		--on-hue: #fff;
 	}
@@ -939,71 +950,52 @@
 		--hue: var(--plum);
 	}
 
-	/* The ground, in and beyond the foodshed. */
-	.beyond {
+	.scenery, .routes {
 		pointer-events: none;
-		opacity: 0.55;
-	}
-	.scenery {
-		pointer-events: none;
-	}
-	.ground {
-		fill: var(--land);
 		stroke: none;
 	}
-	.road {
-		fill: #dfe5dc;
-		stroke: none;
-	}
-	.lake {
-		fill: var(--world-water, #a9cdd6);
-		stroke: #8fbac6;
-		stroke-width: 1;
-	}
-	.ripple {
-		stroke: #fff;
-		stroke-width: 1.4;
-		opacity: 0.8;
-	}
-	.river {
-		stroke: var(--world-water, #a9cdd6);
-		stroke-width: 20;
-	}
+	.ground { fill: url(#earth); stroke: #453b5a; stroke-width: 2; }
+	.contour { stroke: #ffebcb30; stroke-width: .8; }
+	.pines { fill: #324f60; opacity: .53; }
+	.road { fill: #344a5f9e; }
+	.routes .road { fill: url(#approach); }
+	.routes .river { opacity: .46; }
+	.lake { fill: url(#water); stroke: #ffe4c7; stroke-width: 1; }
+	.ripple { stroke: #fff2cc; stroke-width: 1.4; opacity: .8; }
+	.river { stroke: #7eb2c4; stroke-width: 20; }
+	.lights { stroke: #ffdda6; stroke-width: 1.5; animation: shimmer 5s ease-in-out infinite alternate; }
+	@keyframes shimmer { from { opacity: .24; } to { opacity: .85; } }
 	.travel {
-		stroke: var(--ink);
+		stroke: #ffe18d;
 		stroke-width: 2.6;
 		stroke-dasharray: 1 11;
-		animation: travel 1.6s linear infinite;
+		animation: travel 1.6s linear 3;
 	}
-	.shadow {
-		fill: rgb(36 60 76 / 0.1);
-		stroke: none;
-	}
-	.trunk {
-		stroke: #8a775c;
-		stroke-width: 2;
-	}
-	.crown {
-		fill: #86b08a;
-		stroke: none;
-	}
-	.crown-light {
-		fill: #a6c8a3;
-		stroke: none;
-	}
+	.long-shadow { fill: #34254140; }
+	.shadow { fill: #28224250; stroke: none; }
+	.trunk { stroke: #433653; stroke-width: 2; }
+	.crown { fill: #203e50; stroke: none; }
+	.crown-light { fill: #587881; stroke: none; }
+	.verdant .pines { fill: #134d42; opacity: .94; }
+	.verdant .crown { fill: #21755c; }
+	.verdant .crown-light { fill: #a8ed96; }
+	.verdant .thing .park { opacity: 1; }
+	.verdant .thing :global(.m-leaf .r) { fill: #74ca82; }
+	.pines, .crown, .crown-light { transition: fill .55s ease, opacity .55s ease; }
 	.ring {
-		stroke: var(--line);
-		stroke-dasharray: 2 8;
-		stroke-width: 2;
+		stroke: #fff3cc;
+		stroke-dasharray: 4 6;
+		stroke-width: 1.6;
+		vector-effect: non-scaling-stroke;
 	}
 	.shield {
-		stroke: #cf9f24;
+		stroke: #ffd478;
 		stroke-width: 5;
 		stroke-linecap: butt;
-		transition:
-			stroke-dasharray 500ms var(--ease),
-			stroke-dashoffset 500ms var(--ease);
+		transition: stroke-dasharray 500ms var(--ease), stroke-dashoffset 500ms var(--ease);
 	}
+	:global([data-opening]) :is(.ring, .group, .routes, .band, .tags, .flows, .bolts) { opacity: 0; }
+	.routes, .tags { transition: opacity 550ms ease; }
 
 	/* The paints. */
 	.stage :global(.m-cream) {
@@ -1080,7 +1072,7 @@
 		--r: #8a775c;
 	}
 
-	/* Things: paper until they are in the plan, then painted, one piece after another. */
+	/* Cool faces catch colour one facet at a time. */
 	[data-part],
 	[data-art] {
 		cursor: pointer;
@@ -1090,15 +1082,22 @@
 		--paint: 0%;
 		stroke: none;
 	}
+	.thing :global(.m-wheat) { --paper-t: #c6afae; }
+	.thing :global(.m-green) { --paper-t: #817e9f; }
+	.thing :global(.m-olive) { --paper-t: #a69ab4; }
+	.thing :global(.m-steel) { --paper-l: #9995b5; --paper-r: #434264; }
+	.thing :global(.m-blush) { --paper-l: #c9b0b7; --paper-r: #716083; }
+	.thing :global(.m-slate) { --paper-t: #9c8caa; --paper-l: #8e7c9a; }
+	.thing :global(.m-terra) { --paper-t: #a78396; --paper-l: #967f95; }
 	.thing.lit {
 		--paint: 45%;
 	}
 	.thing.chosen {
-		--paint: 100%;
+		--paint: 92%;
 	}
 	.thing :global(path) {
 		stroke: color-mix(in srgb, var(--r) var(--paint), var(--paper-line));
-		stroke-width: 0.8;
+		stroke-width: 0.55;
 		transition:
 			fill 320ms var(--ease) calc(var(--i, 0) * 18ms),
 			stroke 320ms var(--ease) calc(var(--i, 0) * 18ms);
@@ -1114,14 +1113,14 @@
 	}
 	.thing :global(.row) {
 		fill: none;
-		stroke-width: 1.1;
+		stroke-width: 1;
 	}
 	.thing :global(.win) {
-		fill: color-mix(in srgb, var(--t) var(--paint), #cdd8d6);
+		fill: color-mix(in srgb, var(--t) var(--paint), #514665);
 		stroke: none;
 	}
 	.thing :global(.lamp) {
-		fill: color-mix(in srgb, #f6cf52 var(--paint), #cdd8d6);
+		fill: color-mix(in srgb, #f6cf52 var(--paint), #ffe6aa);
 		stroke: none;
 	}
 	.thing .wheel {
@@ -1139,123 +1138,83 @@
 	.thing .smoke {
 		fill: #fff;
 		stroke: var(--paper-line);
-		stroke-width: 0.8;
+		stroke-width: 0.55;
 		opacity: 0;
 	}
 	.thing.chosen .smoke {
-		animation: rise 4.5s ease-in-out infinite;
+		animation: rise 4.5s ease-in-out 2;
 	}
 	/* The truck brings in the harvest; the boat plies the lake. */
 	.thing.chosen .truck {
-		animation: drive 7s linear infinite;
+		animation: drive 7s linear 3;
 	}
 	.thing.chosen .boat {
-		animation: ply 9s ease-in-out infinite alternate;
+		animation: ply 9s ease-in-out 2 alternate;
 	}
 
-	/* Name tags. */
-	.label .stem {
-		stroke: var(--ink);
-		stroke-width: 1.5;
-	}
-	.label .pin {
-		fill: var(--ink);
-		stroke: var(--paper-t);
-		stroke-width: 1.5;
-	}
-	.tag .plate {
-		fill: var(--paper-t);
-		stroke: var(--ink);
-		stroke-width: 1.5;
-		transition: fill 220ms var(--ease);
-	}
-	.tag text {
-		fill: var(--world-text, #243c4c);
-		font-size: 16px;
-		font-weight: 500;
-		transition: fill 220ms var(--ease);
-	}
-	.tag .mark {
-		fill: none;
-		stroke: var(--ink);
-		stroke-width: 1.5;
-	}
-	.tag .sign {
-		stroke: var(--ink);
-		stroke-width: 1.9;
-	}
-	.label.lit .tag .plate {
-		fill: #e6ece9;
-	}
-	.label.chosen .tag .plate {
-		fill: var(--ink);
-	}
-	.label.chosen .tag text {
-		fill: #fff;
-		font-weight: 600;
-	}
-	.label.chosen .tag .mark {
-		fill: #fff;
-		stroke: #fff;
-	}
-	.label:focus-visible .tag .plate,
-	.label.drop .tag .plate {
-		stroke-width: 3.5;
-	}
+	.portrait .title { font-size: 30px; }
+	.portrait .token .label, .portrait .tag > :is(.plate, text), .portrait .stem, .portrait .pin { display: none; }
+	.portrait .tag .target { r: 18px; }
 
-	/* Beads and the bands they ride on. */
+
+	/* Show names on hover, keyboard focus and the static plan export. */
+	.label .stem, .label .pin { stroke: #fff1d9; stroke-width: 1; }
+	.label .pin { fill: #fff1d9; }
+	.tag .target { fill: transparent; stroke: none; }
+	.tag .plate { fill: #18313f; stroke: #ffdeb4; stroke-width: 1; }
+	.tag text { fill: #fff4df; font-size: 16px; font-weight: 500; }
+	.tag .mark { fill: #193647; stroke: #ffe7c0; stroke-width: 1.4; }
+	.tag .sign { stroke: #ffedc5; stroke-width: 1.8; pointer-events: none; }
+	.label.chosen .tag .plate { fill: #ffd38d; }
+	.label.chosen .tag > text { fill: #261e3e; }
+	.label.chosen .tag .mark { fill: #ffd38d; }
+	.label.chosen .tag .sign { stroke: #163342; }
+	.label:focus-visible .tag .plate, .label.drop .tag .plate { stroke-width: 3; }
+	.label:not(.named) :is(.stem, .pin, .plate),
+	.label:not(.named) .tag > text,
+	.token:not(.named) .label {
+		opacity: 0;
+		pointer-events: none;
+	}
 	.band {
-		stroke: color-mix(in srgb, var(--hue) 22%, var(--page));
-		stroke-width: 62;
+		stroke: #f7deea52;
+		stroke-width: 1;
 	}
-	.band[data-group='resilience'] {
-		stroke: color-mix(in srgb, var(--hue) 30%, transparent);
-		stroke-width: 54;
-	}
+	.group { --tint: #ffba96; }
+	.group[data-group='security'], .group[data-group='outcomes'] { --tint: #94ebe0; }
+	.group[data-group='resilience'] { --tint: #ffda84; }
+	.group[data-group='shocks'] { --tint: #e4cbe7; }
 	.title {
-		fill: var(--world-text, #243c4c);
-		font-size: 16px;
+		fill: var(--tint);
+		font-size: 14px;
 		font-weight: 600;
+		letter-spacing: 1.2px;
+		pointer-events: bounding-box;
+		cursor: help;
 	}
-	.token {
-		color: var(--ink);
-	}
+	.title:hover, .title:focus-visible { text-decoration: underline; }
+	.token:not(.chosen) { color: var(--tint); }
+	.token { color: #fff0d6; }
 	.token .disc {
-		fill: var(--paper-t);
-		stroke: var(--hue);
-		stroke-width: 2.25;
-		transition:
-			fill 220ms var(--ease),
-			stroke 220ms var(--ease);
+		fill: #203f50;
+		stroke: var(--tint);
+		stroke-width: 1.2;
+		transition: fill 220ms var(--ease), stroke 220ms var(--ease);
 	}
 	.token .label {
-		fill: var(--world-muted, #4c6675);
+		fill: #fff6dd;
 		font-size: 17px;
-		paint-order: stroke;
-		stroke: var(--page);
-		stroke-width: 4px;
-		transition: fill 220ms var(--ease);
 	}
-	.token.lit .disc {
-		fill: color-mix(in srgb, var(--hue) 30%, var(--paper-t));
-	}
-	.token.lit .label,
-	.token.chosen .label {
-		fill: var(--world-text, #243c4c);
-	}
-	.token.chosen .label {
-		font-weight: 600;
-	}
-	.token.chosen {
-		color: var(--on-hue);
-	}
+	.token.lit .disc { fill: #6a546c; stroke: #ffe4bd; }
+	.token.chosen .label { font-weight: 600; }
+	.token.chosen { color: var(--on-hue); }
 	.token.chosen .disc {
 		fill: var(--hue);
+		stroke: #ffdeb4;
 		animation: land 420ms var(--ease);
 	}
-	.token:focus-visible .disc,
-	.token.drop .disc {
-		stroke: var(--ink);
+	.token:focus-visible .disc, .token.drop .disc {
+		stroke: #ffdea8;
 		stroke-width: 3;
 	}
 
@@ -1267,7 +1226,7 @@
 	.badge text,
 	.tag .badge text {
 		fill: #fff;
-		font-size: 12px;
+		font-size: 14px;
 		font-weight: 600;
 		text-anchor: middle;
 		font-variant-numeric: tabular-nums;
@@ -1276,17 +1235,17 @@
 
 	/* Lines between the beads and the foodshed. */
 	.reach {
-		stroke: var(--faint);
+		stroke: #f7deea50;
 		stroke-dasharray: 1 9;
 		stroke-width: 2.2;
 	}
 	.reach.on {
 		stroke: var(--hue);
 		stroke-width: 3;
-		animation: travel-wide 1.6s linear infinite;
+		animation: travel-wide 1.6s linear 3;
 	}
 	.bolts path {
-		stroke: var(--faint);
+		stroke: #f7deea50;
 		stroke-dasharray: 0.06 0.1;
 	}
 	.bolts.on path {

@@ -26,15 +26,15 @@
 </script>
 
 {#snippet source(text, doi)}
-	{#if text || doi}
+	{#if text}
 		<p class="world-muted text-sm">
-			Source:
+			Source ·
 			{#if doi}
 				<a
 					href="https://doi.org/{doi}"
 					target="_blank"
 					rel="external noopener"
-					class="underline underline-offset-2">{text || doi}</a
+					class="underline underline-offset-2">{text}</a
 				>
 			{:else}
 				{text}
@@ -60,7 +60,7 @@
 						class="transition-transform duration-150 ease-out group-open:rotate-90 motion-reduce:transition-none"
 						aria-hidden="true"
 					/>
-					More
+					Definition and sources
 				</summary>
 				<div class="space-y-2 pt-1 text-sm leading-relaxed">
 					<p>{element.definition}</p>
@@ -71,7 +71,7 @@
 								<li>{item}</li>
 							{/each}
 						</ul>
-						{@render source(element.items_source)}
+						{@render source(element.items_source, element.source ? undefined : element.doi)}
 					{/if}
 					{#each element.parts ?? [] as part (part.label)}
 						<p><span class="font-medium">{part.label}.</span> {part.text}</p>
@@ -83,7 +83,7 @@
 	</div>
 
 	<div>
-		<h3 class="mb-2 text-sm font-medium">Ways to measure this</h3>
+		<h3 class="mb-2 text-sm font-medium">Indicators to measure this</h3>
 		{#if indicators.length}
 			<ul class="flex flex-wrap gap-2">
 				{#each indicators as card (card.id)}
@@ -101,9 +101,9 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="world-muted text-sm">Drag an indicator from below onto this part.</p>
+			<p class="world-muted text-sm">Open the Library and choose a card to link it to this part.</p>
 		{/if}
 	</div>
 
-	<button type="button" class="world-link" onclick={onremove}>Remove from plan</button>
+	<button type="button" class="world-link" onclick={onremove}>Remove</button>
 </div>

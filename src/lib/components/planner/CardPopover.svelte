@@ -15,7 +15,7 @@
 	const FILTER_ABOVE = 12;
 	const COMPANIONS = { indicator: ['method', 'data'], method: ['data'], data: [] };
 
-	let { content, plan, id, onitem, onnote, onunlink, oncompanion, onremove } = $props();
+	let { content, plan, id, onitem, onnote, onlink, onunlink, oncompanion, onremove } = $props();
 
 	let query = $state('');
 
@@ -59,7 +59,23 @@
 					{/each}
 				</ul>
 			{/if}
-			<p class="world-muted text-sm">Drag the chip onto the picture to link it to a part</p>
+			<select
+				aria-label="Link indicator to a part"
+				class="world-input mt-2"
+				onchange={(event) => {
+					onlink(event.currentTarget.value);
+					event.currentTarget.value = '';
+				}}
+			>
+				<option value="" disabled selected>Link to a part…</option>
+				{#each content.elements as element (element.id)}
+					{#if !chosen?.targets.includes(element.id)}
+						<option value={element.id}>
+							{element.label}{plan.elements.includes(element.id) ? '' : ' (add to plan)'}
+						</option>
+					{/if}
+				{/each}
+			</select>
 		</div>
 	{/if}
 
@@ -146,5 +162,5 @@
 		</div>
 	{/if}
 
-	<button type="button" class="world-link" onclick={onremove}>Remove from plan</button>
+	<button type="button" class="world-link" onclick={onremove}>Remove</button>
 </div>

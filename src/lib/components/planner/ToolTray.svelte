@@ -9,13 +9,12 @@
 	import CardChip from './CardChip.svelte';
 
 	const GROUPS = [
-		{ kind: 'indicator', label: 'Indicators', sub: 'what to measure', shown: 5 },
-		{ kind: 'method', label: 'Methods', sub: 'how to analyse', shown: 3 },
-		{ kind: 'data', label: 'Data', sub: 'what to use', shown: 3 }
+		{ kind: 'indicator', label: 'Indicators', shown: 5 },
+		{ kind: 'method', label: 'Methods', shown: 3 },
+		{ kind: 'data', label: 'Data', shown: 3 }
 	];
-	const QUIET_STEPS = ['system', 'outcomes', 'risks'];
 
-	let { content, plan, step, recommended, linked, drag, onpick, onall, onhot } = $props();
+	let { content, plan, recommended, linked, drag, onpick, onall, onhot } = $props();
 
 	const chosenByRef = $derived(new Map(plan.cards.map((card) => [card.ref, card])));
 	const groups = $derived(
@@ -30,17 +29,10 @@
 				...group,
 				total: all.length,
 				chosen: all.filter((card) => !open(card)),
-				fits: fitting.length > 0,
 				offered: (fitting.length ? fitting : fallback).slice(0, group.shown)
 			};
 		})
 	);
-
-	function quiet(kind) {
-		if (QUIET_STEPS.includes(step)) return true;
-		if (step === 'indicators') return kind !== 'indicator';
-		return step === 'tools' && kind === 'indicator';
-	}
 </script>
 
 <div
@@ -51,15 +43,11 @@
 		<section
 			aria-labelledby="tray-{group.kind}"
 			data-group={group.kind}
-			class={[
-				'min-w-0 transition-opacity duration-150 ease-out hover:opacity-100 focus-within:opacity-100',
-				quiet(group.kind) && 'opacity-70'
-			]}
+			class="min-w-0"
 		>
 			<div class="mb-2 flex flex-wrap items-center gap-x-2">
 				<Icon size={18} strokeWidth={1.5} aria-hidden="true" />
 				<h3 id="tray-{group.kind}" class="text-base font-medium">{group.label}</h3>
-				<p class="world-muted text-sm">{group.sub}</p>
 			</div>
 			<div class="flex flex-wrap items-center gap-2">
 				{#each group.chosen as card (card.id)}
@@ -72,9 +60,6 @@
 						onclick={() => onpick(card.id)}
 					/>
 				{/each}
-				{#if group.fits}
-					<span class="world-muted text-sm">Fits your plan</span>
-				{/if}
 				{#each group.offered as card (card.id)}
 					<CardChip {card} {drag} onclick={() => onpick(card.id)} />
 				{/each}

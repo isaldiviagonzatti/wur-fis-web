@@ -7,6 +7,7 @@
 -->
 <script>
 	import { afterNavigate } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { NavigationMenu } from 'bits-ui';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -14,10 +15,11 @@
 	import Moon from '@lucide/svelte/icons/moon';
 	import Sun from '@lucide/svelte/icons/sun';
 	import X from '@lucide/svelte/icons/x';
-	import logo from '$lib/assets/logo.svg?raw';
+	import logo from '$lib/assets/logo.svg?url';
 	import { SITE_NAME, SITE_NAV } from '$lib/navigation.js';
 	import { theme } from '$lib/theme.svelte.js';
 
+	let { showThemeSwitch = true } = $props();
 	let menuOpen = $state(false);
 	// The section whose pages are listed in the phone menu; one at a time.
 	let openSection = $state(null);
@@ -80,12 +82,11 @@
 
 			<!-- The logo file is drawn in the band colour; here it takes the text colour. -->
 			<a
-				href="/"
+				href={resolve('/')}
 				aria-label="{SITE_NAME}, home"
-				class="flex h-10 shrink-0 text-brand-foreground [&>svg]:h-full [&>svg]:w-auto [&>svg]:fill-current"
-			>
-				{@html logo}
-			</a>
+				class="block h-10 shrink-0 aspect-[300/71.898] bg-brand-foreground"
+				style:mask={`url("${logo}") center / contain no-repeat`}
+			></a>
 		</div>
 
 		<NavigationMenu.Root class="hidden md:block">
@@ -115,7 +116,7 @@
 									{#each section.items as item (item.href)}
 										<li>
 											<NavigationMenu.Link
-												href={item.href}
+												href={resolve(item.href)}
 												active={page.url.pathname === item.href}
 												class="flex items-center justify-between gap-4 rounded-sm px-2.5 py-1.5 text-sm text-foreground hover:bg-muted focus:bg-muted data-[active]:font-medium"
 											>
@@ -128,7 +129,7 @@
 							</NavigationMenu.Content>
 						{:else}
 							<NavigationMenu.Link
-								href={section.href}
+								href={resolve(section.href)}
 								{active}
 								class="{sectionLinkClass} {active ? activeClass : ''}"
 							>
@@ -140,16 +141,18 @@
 			</NavigationMenu.List>
 		</NavigationMenu.Root>
 
-		<div class="col-start-3 flex items-center gap-1 justify-self-end">
-			<button
-				class={barButtonClass}
-				aria-label={theme.dark ? 'Switch to light mode' : 'Switch to dark mode'}
-				title={theme.dark ? 'Light mode' : 'Dark mode'}
-				onclick={toggleDarkMode}
-			>
-				{#if theme.dark}<Sun size={16} />{:else}<Moon size={16} />{/if}
-			</button>
-		</div>
+		{#if showThemeSwitch}
+			<div class="col-start-3 flex items-center gap-1 justify-self-end">
+				<button
+					class={barButtonClass}
+					aria-label={theme.dark ? 'Switch to light mode' : 'Switch to dark mode'}
+					title={theme.dark ? 'Light mode' : 'Dark mode'}
+					onclick={toggleDarkMode}
+				>
+					{#if theme.dark}<Sun size={16} />{:else}<Moon size={16} />{/if}
+				</button>
+			</div>
+		{/if}
 	</div>
 
 	{#if menuOpen}
@@ -182,7 +185,7 @@
 								{#each section.items as item (item.href)}
 									<li>
 										<a
-											href={item.href}
+											href={resolve(item.href)}
 											class="flex items-center justify-between rounded-sm px-2 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
 										>
 											{item.menuTitle ?? item.title}
@@ -193,7 +196,7 @@
 							</ul>
 						{:else}
 							<a
-								href={section.href}
+								href={resolve(section.href)}
 								class="block rounded-sm px-2 py-2 text-sm font-medium hover:bg-muted"
 								aria-current={isActive(section.href) ? 'page' : undefined}
 							>
