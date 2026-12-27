@@ -1,6 +1,7 @@
 /**
  * Dragging an indicator chip onto a part of the picture, with pointer events so
- * that mouse, pen and touch behave alike. A press that moves less than
+ * mouse and pen can grab the card and touch can use the handle without
+ * preventing ordinary swipes along the library shelf. A press that moves less than
  * START_AFTER pixels stays an ordinary click. The handlers are told where the
  * pointer is (`move`), what it was released on (`drop`), and of a cancelled
  * drag (`end`); a part is the element id of the closest [data-part].
@@ -28,6 +29,7 @@ export function dragLink(ref, { move, drop, end }) {
 	return (node) => {
 		function press(event) {
 			if (event.button !== 0 || !event.isPrimary) return;
+			if (event.pointerType === 'touch' && !event.target.closest('[data-drag-handle]')) return;
 			const start = { x: event.clientX, y: event.clientY, pointer: event.pointerId };
 			const listening = new AbortController();
 			let dragging = false;

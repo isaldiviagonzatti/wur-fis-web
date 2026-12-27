@@ -20,7 +20,7 @@
 
 <footer class="safe-bottom bg-brand text-brand-muted">
 	<div
-		class="mx-auto grid max-w-6xl gap-10 px-5 pt-10 pb-8 sm:px-8 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
+		class="px-page grid gap-10 pt-10 pb-8 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
 	>
 		<div class="space-y-7">
 			<p class="max-w-xl text-sm leading-relaxed">

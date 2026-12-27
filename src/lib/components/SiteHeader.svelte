@@ -39,7 +39,7 @@
 
 	// Hover and focus lift the text from Mist to Ice; no box behind it.
 	const sectionLinkClass =
-		'inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2.5 text-sm font-medium text-brand-muted transition-colors hover:text-brand-foreground focus-visible:text-brand-foreground data-[state=open]:text-brand-foreground';
+		'inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2.5 text-base font-medium lg:px-3 lg:text-lg text-brand-muted transition-colors hover:text-brand-foreground focus-visible:text-brand-foreground data-[state=open]:text-brand-foreground';
 	const activeClass =
 		'text-brand-foreground underline decoration-brand-accent decoration-2 underline-offset-[7px]';
 	const barButtonClass =
@@ -84,7 +84,7 @@
 			<a
 				href={resolve('/')}
 				aria-label="{SITE_NAME}, home"
-				class="block h-10 shrink-0 aspect-[300/71.898] bg-brand-foreground"
+				class="block h-10 shrink-0 aspect-[300/71.898] bg-brand-foreground lg:h-11"
 				style:mask={`url("${logo}") center / contain no-repeat`}
 			></a>
 		</div>
@@ -100,7 +100,7 @@
 							<NavigationMenu.Trigger class="group {sectionLinkClass} {active ? activeClass : ''}">
 								{section.title}
 								<ChevronDown
-									size={14}
+									size={16}
 									class="transition-transform duration-200 group-data-[state=open]:rotate-180"
 									aria-hidden="true"
 								/>
@@ -118,7 +118,7 @@
 											<NavigationMenu.Link
 												href={resolve(item.href)}
 												active={page.url.pathname === item.href}
-												class="flex items-center justify-between gap-4 rounded-sm px-2.5 py-1.5 text-sm text-foreground hover:bg-muted focus:bg-muted data-[active]:font-medium"
+												class="flex items-center justify-between gap-4 rounded-sm px-2.5 py-1.5 text-base text-foreground hover:bg-muted focus:bg-muted data-[active]:font-medium"
 											>
 												{item.menuTitle ?? item.title}
 												{#if item.comingSoon}{@render soon()}{/if}
@@ -169,14 +169,14 @@
 							{@const listId = `site-menu-${section.href.replaceAll('/', '')}`}
 							<button
 								type="button"
-								class="group flex w-full cursor-pointer items-center justify-between rounded-sm px-2 py-2 text-sm font-medium hover:bg-muted"
+								class="group flex w-full cursor-pointer items-center justify-between rounded-sm px-2 py-2 text-base font-medium hover:bg-muted"
 								aria-expanded={expanded}
 								aria-controls={listId}
 								onclick={() => toggleSection(section.href)}
 							>
 								{section.title}
 								<ChevronDown
-									size={14}
+									size={16}
 									class="transition-transform duration-200 group-aria-expanded:rotate-180"
 									aria-hidden="true"
 								/>
@@ -186,7 +186,7 @@
 									<li>
 										<a
 											href={resolve(item.href)}
-											class="flex items-center justify-between rounded-sm px-2 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+											class="flex items-center justify-between rounded-sm px-2 py-1.5 text-base text-muted-foreground hover:bg-muted hover:text-foreground"
 										>
 											{item.menuTitle ?? item.title}
 											{#if item.comingSoon}{@render soon()}{/if}
@@ -197,7 +197,7 @@
 						{:else}
 							<a
 								href={resolve(section.href)}
-								class="block rounded-sm px-2 py-2 text-sm font-medium hover:bg-muted"
+								class="block rounded-sm px-2 py-2 text-base font-medium hover:bg-muted"
 								aria-current={isActive(section.href) ? 'page' : undefined}
 							>
 								{section.title}

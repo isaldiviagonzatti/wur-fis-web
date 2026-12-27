@@ -8,7 +8,7 @@
 	import { indicatorsFor } from '$lib/planner/evidence.js';
 	import { ELEMENT_ICONS } from '$lib/planner/element-icons.js';
 
-	let { content, plan, id, onlink, onremove } = $props();
+	let { content, plan, id, onindicator, onremove } = $props();
 
 	const element = $derived(content.elementsById.get(id));
 	const Icon = $derived(ELEMENT_ICONS[id]);
@@ -23,6 +23,9 @@
 			.map((ref) => content.cardsById.get(ref));
 		return [...suggested, ...others];
 	});
+	const otherIndicators = $derived(content.cards.filter((card) =>
+		card.kind === 'indicator' && !indicators.some((entry) => entry.id === card.id)
+	).toSorted((a, b) => a.label.localeCompare(b.label)));
 </script>
 
 {#snippet source(text, doi)}
@@ -45,22 +48,21 @@
 
 <div class="space-y-4">
 	<div>
-		<h2 class="flex items-center gap-3 text-lg leading-6 font-medium">
+		<h2 class="flex items-center gap-3 pr-8 leading-6 font-semibold tracking-wide uppercase">
 			{#if Icon}<Icon size={24} strokeWidth={1.5} class="shrink-0" aria-hidden="true" />{/if}
 			{element.label}
 		</h2>
-		<p class="mt-2">{element.short}</p>
 		{#if element.definition}
-			<details class="group mt-1">
+			<details class="group mt-2">
 				<summary
-					class="world-muted flex min-h-8 cursor-pointer list-none items-center gap-1 text-sm pointer-coarse:min-h-10"
+					class="flex min-h-8 cursor-pointer list-none items-start gap-1.5 pointer-coarse:min-h-10"
 				>
 					<ChevronRight
 						size={16}
-						class="transition-transform duration-150 ease-out group-open:rotate-90 motion-reduce:transition-none"
+						class="mt-1 shrink-0 transition-transform duration-150 ease-out group-open:rotate-90 motion-reduce:transition-none"
 						aria-hidden="true"
 					/>
-					Definition and sources
+					{element.short}
 				</summary>
 				<div class="space-y-2 pt-1 text-sm leading-relaxed">
 					<p>{element.definition}</p>
@@ -79,6 +81,8 @@
 					{@render source(element.parts_source)}
 				</div>
 			</details>
+		{:else}
+			<p class="mt-2">{element.short}</p>
 		{/if}
 	</div>
 
@@ -92,16 +96,23 @@
 							type="button"
 							class="world-chip"
 							data-measure={card.id}
-							aria-pressed={linked.has(card.id)}
-							onclick={() => onlink(card.id, !linked.has(card.id))}
+							aria-haspopup="dialog"
+						data-chosen={linked.has(card.id) ? '' : undefined}
+							onclick={() => onindicator(card.id)}
 						>
-							{card.label}
+							{card.label}{#if linked.has(card.id)}<span class="sr-only">, linked</span>{/if}
 						</button>
 					</li>
 				{/each}
 			</ul>
-		{:else}
-			<p class="world-muted text-sm">Open the Library and choose a card to link it to this part.</p>
+		{/if}
+		{#if otherIndicators.length}
+			<select class="world-input mt-2" aria-label="Choose an indicator" onchange={(event) => onindicator(event.currentTarget.value)}>
+				<option value="" disabled selected>{indicators.length ? 'Other indicators' : 'Choose an indicator'}</option>
+				{#each otherIndicators as card (card.id)}
+					<option value={card.id}>{card.label}</option>
+				{/each}
+			</select>
 		{/if}
 	</div>
 

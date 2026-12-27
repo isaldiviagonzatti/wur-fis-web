@@ -3,16 +3,15 @@
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { innerWidth } from 'svelte/reactivity/window';
 	import X from '@lucide/svelte/icons/x';
-	import CardList from '$lib/components/planner/CardList.svelte';
 	import CardPopover from '$lib/components/planner/CardPopover.svelte';
 	import FoodshedStage from '$lib/components/planner/FoodshedStage.svelte';
 	import GoalPopover from '$lib/components/planner/GoalPopover.svelte';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Library from '@lucide/svelte/icons/library';
-	import MapIcon from '@lucide/svelte/icons/map';
 	import Notebook from '@lucide/svelte/icons/notebook';
 	import { atmosphere, reveal, floatingGrain } from '$lib/planner/reveal.js';
 	import PartPopover from '$lib/components/planner/PartPopover.svelte';
+	import PlanCardList from '$lib/components/planner/PlanCardList.svelte';
 	import PlanLegend from '$lib/components/planner/PlanLegend.svelte';
 	import PlanMenu from '$lib/components/planner/PlanMenu.svelte';
 	import PlannerPopover from '$lib/components/planner/PlannerPopover.svelte';
@@ -20,7 +19,7 @@
 	import ToolTray from '$lib/components/planner/ToolTray.svelte';
 	import '$lib/styles/planner.css';
 	import { SITE_NAME } from '$lib/navigation.js';
-	import { recommendCards } from '$lib/planner/evidence.js';
+	import { planSections } from '$lib/planner/guide-steps.js';
 	import {
 		downloadPlanCsv,
 		downloadPlanFile,
@@ -34,29 +33,22 @@
 		findCard,
 		hasChoices,
 		linkCard,
+		linkEvidence,
 		loadStoredPlan,
 		normalisePlan,
-		planTargets,
 		removeCard,
-		setCardNote,
 		storePlan,
 		toggleCardItem,
 		toggleElement,
+		toggleMethodInputItem,
+		unlinkEvidence,
 		unlinkCard
 	} from '$lib/planner/plan.js';
 	import { loadPlannerContent } from '$lib/planner/planner-data.js';
 
 	const tools = [
-		{ id: 'parts', label: 'Map key', icon: MapIcon },
 		{ id: 'library', label: 'Library', icon: Library },
 		{ id: 'plan', label: 'Your plan', icon: Notebook }
-	];
-	const zones = [
-		{ id: 'activities', label: 'Food system' },
-		{ id: 'food_security', label: 'Food security outcomes' },
-		{ id: 'outcomes', label: 'Other outcomes' },
-		{ id: 'drivers', label: 'Change and risk' },
-		{ id: 'resilience', label: 'Ways to cope' }
 	];
 
 	let content = $state.raw(null);
@@ -64,7 +56,7 @@
 	let message = $state('');
 	let plan = $state.raw(emptyPlan());
 	let revealing = $state(true);
-	// The one open popover: { key, type: 'part' | 'card' | 'goal' | 'all', id, selector, anchor }.
+	// Linked reading cards carry their parent so readers can return to it.
 	let popover = $state.raw(null);
 	let opened = 0;
 	// The part pointed at in the picture, and the parts measured by the chip pointed at.
@@ -84,13 +76,7 @@
 		content ? Object.fromEntries(content.elements.map(({ id, short }) => [id, short])) : {}
 	);
 	const actor = $derived(content?.actorsById.get(plan.profile.actor));
-	const recommended = $derived.by(() => {
-		if (!content) return {};
-		const indicators = plan.cards
-			.map((card) => content.cardsById.get(card.ref))
-			.filter((card) => card?.kind === 'indicator');
-		return recommendCards(content, planTargets(content, plan), indicators, content.cards.length);
-	});
+	const planGroups = $derived(content ? planSections(content, plan).filter((section) => section.kind) : []);
 	const badges = $derived.by(() => {
 		const count = {};
 		for (const card of plan.cards) {
@@ -159,35 +145,60 @@
 		measured = null;
 	}
 
-	async function openPopover(type, id, selector) {
-		// What it is anchored to may only appear with the change just made.
+	async function openPopover(type, id, selector, { method = null, parent = null, flip = false } = {}) {
+		const focused = document.activeElement;
+		// Shelf controls can move when a selection changes.
 		await tick();
-		const anchor = document.querySelector(selector);
-		if (anchor) popover = { key: ++opened, type, id, selector, anchor };
+		const rootSelector = parent?.selector ?? selector;
+		const anchor = parent?.anchor ?? document.querySelector(rootSelector) ?? focused;
+		popover = { key: ++opened, type, id, selector: rootSelector, anchor, method, parent, flip };
+	}
+
+	function backToParent(parent) {
+		while (parent?.type === 'card' && !findCard(plan, parent.id)) parent = parent.parent;
+		if (parent) popover = { ...parent, key: ++opened, flip: false };
+		else if (popover) closePopover(popover.key, true);
+	}
+
+	function popoverLabel(entry) {
+		switch (entry.type) {
+			case 'part': return content.elementLabels[entry.id];
+			case 'card': return content.cardsById.get(entry.id).label;
+			case 'plan-cards': return planGroups.find((group) => group.kind === entry.id).label;
+			default: return 'What this plan is for';
+		}
 	}
 
 	async function closePopover(key, refocus) {
 		if (popover?.key !== key) return;
-		const { selector } = popover;
+		const { selector, anchor: previousAnchor } = popover;
 		popover = null;
 		if (!refocus) return;
 		await tick();
 		// A part's popover is anchored to its name plate, inside the part's button.
-		const anchor = document.querySelector(selector);
+		const anchor = document.querySelector(selector) ?? previousAnchor;
 		(anchor?.closest('[data-part]') ?? anchor)?.focus({ preventScroll: true });
 	}
 
-	function pickPart(id, selector) {
+	function pickPart(id, { selector, parent = null, flip = false } = {}) {
 		if (!content.elementsById.has(id)) return;
+		if (parent?.parent?.type === 'part' && parent.parent.id === id) {
+			backToParent(parent.parent);
+			return;
+		}
 		// A part already in the plan opens again; it is removed from its popover.
 		if (!plan.elements.includes(id)) change(toggleElement(plan, id));
-		openPopover('part', id, selector ?? `[data-stage] [data-part="${id}"] [data-anchor]`);
+		openPopover('part', id, selector ?? `[data-stage] [data-part="${id}"] [data-anchor]`, { parent, flip });
 	}
 
-	function pickCard(ref) {
+	function pickCard(ref, method = null, parent = null) {
+		if (parent?.parent?.type === 'card' && parent.parent.id === ref && parent.parent.method === method) {
+			backToParent(parent.parent);
+			return;
+		}
 		if (!findCard(plan, ref)) change(addCard(plan, ref));
 		measured = null;
-		openPopover('card', ref, `[data-tray] [data-chip="${ref}"]`);
+		openPopover('card', ref, `[data-tray] [data-chip="${ref}"]`, { method, parent });
 	}
 
 	const drag = {
@@ -224,6 +235,7 @@
 	}
 
 	async function downloadImage() {
+		if (drawing) return;
 		popover = null;
 		drawing = true;
 		await tick();
@@ -274,7 +286,7 @@
 						{hot}
 						{badges}
 						dropTarget={dragged?.over ?? null}
-						onpick={pickPart}
+						onpick={(id) => pickPart(id, { flip: true })}
 						onhover={(id) => (pointed = id)}
 					/>
 				</div>
@@ -303,7 +315,7 @@
 					</div>
 					<div data-export="no">
 						<PlanMenu
-							status={stored ? 'Saved in this browser' : 'Storage unavailable'}
+							storageUnavailable={!stored}
 							onopen={openPlan}
 							onsave={() => downloadPlanFile(plan)}
 							onreset={startOver}
@@ -311,9 +323,6 @@
 					</div>
 				</div>
 				<div class="planner-dock" data-export="no">
-					{#if !panel && !plan.elements.length}
-						<p class="map-hint">Choose a place or symbol to begin your plan</p>
-					{/if}
 					<div role="group" aria-label="Planner tools">
 						{#each tools as tool (tool.id)}
 							<button
@@ -332,45 +341,19 @@
 					</div>
 				</div>
 				{#if panel}
-					<div data-tray class="planner-shelf">
+					<div data-tray={panel} class="planner-shelf">
 						<button type="button" class="world-icon-button" data-export="no" data-close-panel aria-label="Close panel" onclick={() => showPanel(null)}>
 							<X size={18} />
 						</button>
-						{#if panel === 'parts'}
-							<div class="grid gap-5 @4xl:grid-cols-5">
-								{#each zones as zone (zone.id)}
-									<section>
-										<h2 class="mb-2 font-medium">{zone.label}</h2>
-										<div class="flex flex-wrap gap-2">
-											{#each content.elements.filter((item) => (item.subzone === 'food_security' ? 'food_security' : item.id === 'disturbances' ? 'drivers' : item.zone) === zone.id) as element (element.id)}
-												<button
-													type="button"
-													class="world-chip"
-													data-pick={element.id}
-													aria-pressed={plan.elements.includes(element.id)}
-													onclick={() => pickPart(element.id, `[data-pick="${element.id}"]`)}
-												>{element.label}</button>
-											{/each}
-										</div>
-									</section>
-								{/each}
-							</div>
-						{:else if panel === 'plan'}
-							<div data-export="no" class="flex flex-wrap gap-2">
-								{#each plan.elements as id (id)}
-									<button type="button" class="world-chip" data-selected={id}
-										onclick={() => pickPart(id, `[data-selected="${id}"]`)}>
-										{content.elementLabels[id]}
-									</button>
-								{/each}
-							</div>
+						{#if panel === 'plan'}
 							<PlanLegend
 								{content}
 								{plan}
-								{linked}
+								groups={planGroups}
 								{drawing}
-								onpick={pickCard}
-								onhot={(targets) => (measured = targets)}
+								ongroup={(kind) => openPopover('plan-cards', kind, `[data-plan-group="${kind}"]`)}
+								onpart={(id) => pickPart(id, { selector: `[data-selected="${id}"]` })}
+								onnote={(note) => change({ ...plan, note })}
 								onpng={downloadImage}
 								oncsv={() => downloadPlanCsv(content, plan)}
 								onfile={() => downloadPlanFile(plan)}
@@ -379,11 +362,9 @@
 							<ToolTray
 								{content}
 								{plan}
-								{recommended}
 								{linked}
 								{drag}
 								onpick={pickCard}
-								onall={(kind) => openPopover('all', kind, `[data-all="${kind}"]`)}
 								onhot={(targets) => (measured = targets)}
 							/>
 						{/if}
@@ -403,24 +384,17 @@
 </div>
 
 {#each popover ? [popover] : [] as current (current.key)}
-	{@const narrow = (innerWidth.current ?? 1280) < 768}
 	<PlannerPopover
 		anchor={current.anchor}
-		label={current.type === 'part'
-			? content.elementLabels[current.id]
-			: current.type === 'card'
-				? content.cardsById.get(current.id).label
-				: current.type === 'goal'
-					? 'What this plan is for'
-					: 'All cards'}
-		side={current.type === 'goal' || (current.type === 'part' && narrow)
-			? 'bottom'
-			: current.type === 'part'
-				? 'right'
-				: 'top'}
-		align={current.type === 'goal' ? 'start' : 'center'}
+		label={popoverLabel(current)}
+		backLabel={current.parent ? popoverLabel(current.parent) : null}
+		onback={current.parent ? () => backToParent(current.parent) : null}
+		side="bottom"
+		align="start"
 		focusFirst={current.type === 'goal'}
-		hidden={dragged !== null}
+		centered={current.type !== 'goal'}
+		flip={current.flip}
+		cardKind={current.type === 'card' ? content.cardsById.get(current.id).kind : null}
 		onclose={(refocus) => closePopover(current.key, refocus)}
 	>
 		{#if current.type === 'part'}
@@ -428,11 +402,14 @@
 				{content}
 				{plan}
 				id={current.id}
-				onlink={(ref, on) =>
-					change(on ? linkCard(plan, ref, current.id) : unlinkCard(plan, ref, current.id))}
+				onindicator={(ref) => {
+					change(linkCard(plan, ref, current.id));
+					pickCard(ref, null, current);
+				}}
 				onremove={() => {
 					change(toggleElement(plan, current.id));
-					closePopover(current.key, true);
+					if (current.parent) backToParent(current.parent);
+					else closePopover(current.key, true);
 				}}
 			/>
 		{:else if current.type === 'card'}
@@ -440,28 +417,46 @@
 				{content}
 				{plan}
 				id={current.id}
-				onitem={(name) => change(toggleCardItem(plan, current.id, name))}
-				onnote={(note) => change(setCardNote(plan, current.id, note))}
-				onlink={(target) => change(linkCard(plan, current.id, target))}
+				method={current.method}
+				onitem={(name, method) => change(method
+					? toggleMethodInputItem(plan, content, method, current.id, name)
+					: toggleCardItem(plan, current.id, name))}
+				onlink={(target) => {
+					change(linkCard(plan, current.id, target));
+					pickPart(target, { parent: current });
+				}}
 				onunlink={(target) => change(unlinkCard(plan, current.id, target))}
-				oncompanion={(ref) =>
-					findCard(plan, ref) ? pickCard(ref) : change(addCard(plan, ref))}
+				onopenpart={(target) => pickPart(target, { parent: current })}
+				onconnect={(ref) => {
+					const next = linkEvidence(plan, content, current.id, ref);
+					if (next === plan) return;
+					change(next);
+					pickCard(ref, content.cardsById.get(current.id).kind === 'method' ? current.id : null, current);
+				}}
+				ondisconnect={(ref) => change(unlinkEvidence(plan, current.id, ref))}
+				onconnectfrom={(ref) => {
+					const withSource = addCard(plan, ref);
+					const next = linkEvidence(withSource, content, ref, current.id);
+					if (next !== withSource) change(next);
+				}}
+				ondisconnectfrom={(ref) => change(unlinkEvidence(plan, ref, current.id))}
+				onopen={(ref, method) => pickCard(ref, method, current)}
 				onremove={() => {
 					change(removeCard(plan, current.id));
-					closePopover(current.key, true);
+					if (current.parent) backToParent(current.parent);
+					else closePopover(current.key, true);
 				}}
 			/>
-		{:else if current.type === 'goal'}
-			<GoalPopover {content} {plan} onchange={change} />
+		{:else if current.type === 'plan-cards'}
+			{@const group = planGroups.find((entry) => entry.kind === current.id)}
+			<h2 class="pr-8 font-semibold">{group.label}</h2>
+			{#if group.count}
+				<PlanCardList {content} {plan} cards={group.cards} onpick={(ref) => pickCard(ref, null, current)} />
+			{:else}
+				<p class="world-muted mt-2 text-sm">None selected.</p>
+			{/if}
 		{:else}
-			<CardList
-				{content}
-				{plan}
-				kind={current.id}
-				{drag}
-				onpick={pickCard}
-				onhot={(targets) => (measured = targets)}
-			/>
+			<GoalPopover {content} {plan} onchange={change} />
 		{/if}
 	</PlannerPopover>
 {/each}

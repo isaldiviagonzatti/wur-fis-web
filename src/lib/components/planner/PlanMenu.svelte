@@ -1,15 +1,11 @@
-<!--
-  PlanMenu — open a plan file, save the plan as a file, or start over, and
-  whether the plan is being kept in this browser. The labels show only where
-  the board is very wide.
--->
+<!-- File actions for the planner. -->
 <script>
 	import Download from '@lucide/svelte/icons/download';
 	import FolderOpen from '@lucide/svelte/icons/folder-open';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import * as Dialog from '$lib/components/ui/dialog';
 
-	let { status, onopen, onsave, onreset } = $props();
+	let { storageUnavailable, onopen, onsave, onreset } = $props();
 
 	let fileInput;
 	let confirming = $state(false);
@@ -38,13 +34,12 @@
 	/>
 	<div class="flex gap-2">
 		{#each actions as action (action.label)}
-			<button type="button" class="world-button" title={action.label} onclick={action.run}>
+			<button type="button" class="world-button" aria-label={action.label} title={action.label} onclick={action.run}>
 				<action.icon size={16} aria-hidden="true" />
-				<span class="sr-only @min-[90rem]:not-sr-only">{action.label}</span>
 			</button>
 		{/each}
 	</div>
-	<p class="world-muted text-xs" role="status">{status}</p>
+	{#if storageUnavailable}<p class="world-muted text-xs" role="status">Storage unavailable</p>{/if}
 </div>
 
 <Dialog.Root bind:open={confirming}>

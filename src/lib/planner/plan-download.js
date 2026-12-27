@@ -3,7 +3,7 @@
  * table of what is in it, and a PNG of the planner's board.
  */
 import interLatinUrl from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
-import { planSections } from './guide-steps.js';
+import { planCsvText } from './plan-csv.js';
 
 const PNG_WIDTH = 1400;
 
@@ -44,48 +44,16 @@ export async function readPlanFile(file) {
 	}
 }
 
-const CSV_HEADER = ['Section', 'Item', 'Description', 'Chosen examples', 'Measures', 'Your note'];
-
-function csvCell(value) {
-	const text = String(value ?? '');
-	return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
-
-function csvRows(content, plan) {
-	const selectedRows = planSections(content, plan).flatMap((section) =>
-		section.kind
-			? section.cards.map(({ card, items, targets, note }) => [
-					section.label,
-					card.label,
-					card.description,
-					items.join('; '),
-					targets.map((id) => content.elementLabels[id]).join('; '),
-					note
-				])
-			: section.elements.map((element) => [
-					section.label,
-					element.label,
-					element.short,
-					'',
-					'',
-					''
-				])
-	);
-	const collaborationRows = (plan.collaborations ?? []).map(({ from, to, action }) => [
-		'Collaborations',
-		`${content.actorsById.get(from)?.label ?? from} and ${content.actorsById.get(to)?.label ?? to}`,
-		action,
-		'',
-		'',
-		''
-	]);
-	return [...selectedRows, ...collaborationRows];
-}
-
-export function downloadPlanCsv(content, plan) {
-	const lines = [CSV_HEADER, ...csvRows(content, plan)].map((row) => row.map(csvCell).join(','));
+export async function downloadPlanCsv(content, plan) {
+	let citationCatalogue;
+	try {
+		({ default: citationCatalogue } = await import('./planner-citations.json'));
+	} catch {
+		citationCatalogue = { unavailable: true };
+	}
+	const csv = planCsvText(content, plan, citationCatalogue);
 	// The byte-order mark makes Excel read the file as UTF-8.
-	const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+	const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
 	downloadBlob(blob, filename(plan.title, 'csv'));
 }
 

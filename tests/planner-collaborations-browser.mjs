@@ -45,7 +45,10 @@ try {
 	});
 	await phone.locator('[data-open="library"]').tap();
 	await phone.locator('[data-tray] [data-chip]').first().tap();
+	const indicator = await phone.locator('.world-pop h2').innerText();
 	await phone.getByLabel('Link indicator to a part').selectOption('access');
+	await phone.getByRole('dialog', { name: 'Access', exact: true }).waitFor();
+	await button(phone, `Back to ${indicator}`).tap();
 	await button(phone, 'Unlink from Access').waitFor();
 	await phone.reload();
 	await phone.locator('[data-open="plan"]').click();

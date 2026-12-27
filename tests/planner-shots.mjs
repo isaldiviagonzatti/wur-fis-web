@@ -17,17 +17,24 @@ const panel = (id) => page.locator(`[data-open="${id}"]`).click();
 
 await page.locator('[data-stage]').waitFor();
 await shot('1-first');
+const opening = page.locator('[data-reveal]');
+const stage = await opening.boundingBox();
+const boundary = await page.locator('[data-boundary]').boundingBox();
+const x = boundary.x + boundary.width / 2;
+const y = boundary.y + boundary.height / 2;
+const orbit = Math.min(245, stage.width * .29, stage.height * .32);
 await page.locator('[data-place]').hover();
 await page.mouse.down();
-await page.mouse.move(720, 480, { steps: 15 });
+await page.mouse.move(x, y, { steps: 15 });
 await page.mouse.up();
-await page.mouse.move(860, 430, { steps: 12 });
+await page.mouse.move(x + orbit * .65, y - 25, { steps: 12 });
 await page.waitForTimeout(450);
 await shot('1-revealing');
-await page.mouse.move(1060, 480, { steps: 12 });
-await page.mouse.move(290, 420, { steps: 12 });
-await page.mouse.move(720, 650, { steps: 12 });
-await page.locator('[data-reveal]').waitFor({ state: 'detached' });
+for (let step = 0; step <= 144 && await opening.count(); step++) {
+	const angle = step * Math.PI / 36;
+	await page.mouse.move(x + orbit * Math.cos(angle), y + orbit * Math.sin(angle));
+}
+await opening.waitFor({ state: 'detached' });
 await page.mouse.move(90, 300);
 await page.waitForTimeout(650);
 await shot('1-map');
@@ -36,13 +43,13 @@ for (const id of ['production', 'distribution', 'consumption']) {
 	await page.keyboard.press('Escape');
 }
 await part('retailing_marketing', '.tag .mark').click();
-await page.waitForTimeout(400);
+await page.locator('.world-centered').evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
 await shot('2-part');
 await page.keyboard.press('Escape');
-for (const id of ['availability', 'access']) {
-	await part(id, '.disc').click();
-	await page.waitForTimeout(300);
-}
+await part('availability', '.disc').click();
+await page.keyboard.press('Escape');
+await part('access', '.disc').click();
+await page.locator('.world-centered').evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
 await shot('3-outcome');
 await page.keyboard.press('Escape');
 for (const id of ['disturbances', 'consumption_demand', 'absorptive', 'diversity']) {

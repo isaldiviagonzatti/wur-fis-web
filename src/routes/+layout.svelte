@@ -25,6 +25,7 @@
 	let { children } = $props();
 
 	const planner = $derived(page.route.id === PAGES.planner.href);
+	const home = $derived(page.route.id === '/');
 	let feedbackOpen = $state(false);
 	const openFeedback = isFeedbackAvailable() ? () => (feedbackOpen = true) : null;
 
@@ -45,7 +46,7 @@
 <Tooltip.Provider delayDuration={300}>
 	<div class="app-shell flex flex-col overflow-hidden bg-background text-foreground">
 		<SiteHeader showThemeSwitch={!planner} />
-		<main class={["flex-1 overflow-auto", planner && "planner-scroll"]}>
+		<main class={["flex-1 overflow-auto", planner && "planner-scroll", home && "dark home-page"]}>
 			<div class="flex min-h-full flex-col">
 				<div class="flex-1">
 					{@render children()}
@@ -59,6 +60,25 @@
 </Tooltip.Provider>
 
 <style>
+	/* The home page always uses the dark theme's colours. In light mode its page is
+	   the brand band's slate instead of black, with lines to match at both ends. */
+	.home-page {
+		background-color: var(--background);
+		color: var(--foreground);
+	}
+
+	:global(html:not(.dark)) .home-page {
+		--background: var(--brand);
+		--surface-tint: color-mix(in srgb, var(--brand-muted) 12%, var(--brand));
+		--scrollbar-thumb: color-mix(in oklab, var(--brand-muted) 35%, transparent);
+		--scrollbar-thumb-hover: color-mix(in oklab, var(--brand-muted) 50%, transparent);
+	}
+
+	/* The footer is the same slate, so the header's line sets it off here. */
+	:global(html:not(.dark)) .home-page :global(footer) {
+		border-top: 3px solid var(--brand-accent);
+	}
+
 	/* The page scrollbar sits on the shell background behind the planner. */
 	.planner-scroll {
 		color-scheme: light;

@@ -1,32 +1,82 @@
 <!--
-  Home page — the slogan, a card for each of its pages (there are no
-  section overview pages), and the SAFE4ALL context below them.
+  Home page — the slogan and a card for each of its pages (there are no
+  section overview pages). The SAFE4ALL context is in the footer.
 -->
 <script>
 	import NavigationCardGrid from '$lib/components/NavigationCardGrid.svelte';
-	import PageIntro from '$lib/components/PageIntro.svelte';
-	import { Separator } from '$lib/components/ui/separator';
-	import { HOME_FEATURE, HOME_NAV_ITEMS, SITE_SLOGAN } from '$lib/navigation.js';
+	import FoodshedContour from '$lib/components/FoodshedContour.svelte';
+	import { HOME_FEATURE, HOME_NAV_ITEMS, SITE_SLOGAN, SITE_SLOGAN_PARTS } from '$lib/navigation.js';
+	const [lead, data, forWord, resilient, foodSystems] = SITE_SLOGAN_PARTS;
 </script>
 
+<header class="home-hero px-page">
+	<FoodshedContour />
+	<div class="hero-slogan-wrap">
+		<h1 class="hero-slogan" aria-label={SITE_SLOGAN}>
+			<span class="hero-lead">
+				{lead} <span class="hero-data">{data}</span> {forWord}
+			</span>
+			<span class="hero-big">{resilient}</span>
+			<span class="hero-mid">{foodSystems}</span>
+		</h1>
+	</div>
+</header>
+
 <!-- Wide enough for four card columns: three for the data pages, one for the planner. -->
-<div class="mx-auto max-w-6xl px-8 py-12">
-	<PageIntro title={SITE_SLOGAN} slogan class="pt-8 pb-8 sm:pt-16 sm:pb-12" />
-
-	<Separator class="mb-8" />
-
+<div class="px-page pb-12">
 	<!-- Cards -->
 	<NavigationCardGrid items={HOME_NAV_ITEMS} feature={HOME_FEATURE} />
-
-	<!-- SAFE4ALL context -->
-	<div class="mt-8 rounded-md bg-surface-tint px-5 py-4">
-		<p class="text-sm text-muted-foreground leading-relaxed">
-			This tool is part of <a href="https://www.safe4allafrica.eu/" class="font-medium text-foreground hover:underline underline-offset-2">SAFE4ALL</a>
-			(Safeguarding African Foodsheds and Ecosystems for all Actors across Local, regional and
-			international Levels to manage migration), funded by the EU Horizon Europe programme
-			(grant No. 101137814). SAFE4ALL addresses food security, climate change, and migration
-			in Sub-Saharan Africa through tailored, user-centred climate services co-developed with
-			communities, municipalities, and national partners in Ghana, Kenya, and Zimbabwe.
-		</p>
-	</div>
 </div>
+
+<style>
+	.home-hero {
+		position: relative;
+		isolation: isolate;
+		display: grid;
+		align-content: center;
+		min-height: clamp(13.5rem, 39vw, 36.875rem);
+		padding-block: 2rem;
+		overflow: clip;
+	}
+
+	.hero-slogan-wrap {
+		position: relative;
+		z-index: 1;
+		width: 100%;
+		container-type: inline-size;
+	}
+
+	.hero-slogan {
+		width: 100em;
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2.5em;
+		font-size: min(1cqw, 7.6px);
+		font-weight: 800;
+		text-transform: uppercase;
+		white-space: nowrap;
+		color: var(--foreground);
+	}
+
+	.hero-lead, .hero-big, .hero-mid { line-height: .74; }
+
+	.hero-lead {
+		font-size: 8.275em;
+		font-weight: 300;
+		letter-spacing: .02em;
+		margin-inline-start: -.064em;
+		color: var(--muted-foreground);
+	}
+
+	.hero-data { color: var(--foreground); }
+
+	.hero-big, .hero-mid {
+		letter-spacing: -.035em;
+		margin-inline-start: -.057em;
+	}
+
+	.hero-big { font-size: 21.016em; }
+	.hero-mid { font-size: 13.23em; }
+</style>

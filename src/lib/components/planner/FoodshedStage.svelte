@@ -453,11 +453,11 @@
 	// Where each thing's name tag sits.
 	const THINGS = [
 		{ id: 'production', tag: [466, 287], pin: [500, 268] },
-		{ id: 'processing', tag: [892, 167], pin: [932, 240] },
+		{ id: 'processing', tag: [904, 211], pin: [923, 219] },
 		{ id: 'distribution', tag: [884, 368], pin: [896, 402] },
-		{ id: 'retailing_marketing', tag: [735, 426], pin: [792, 392] },
-		{ id: 'consumption', tag: [660, 166], pin: [721, 236] },
-		{ id: 'waste_management', tag: [515, 403], pin: [548, 372] }
+		{ id: 'retailing_marketing', tag: [786, 410], pin: [792, 392] },
+		{ id: 'consumption', tag: [712, 199], pin: [718, 222] },
+		{ id: 'waste_management', tag: [539, 387], pin: [548, 372] }
 	];
 
 	// The width of a name set in Inter at 16px, near enough to size the plate behind it.
@@ -516,7 +516,7 @@
 
 	let root;
 	let hovered = $state(null);
-	// The hint of the thing pointed at, placed under its name (or above, low in the picture).
+	let tipNode;
 	let tip = $state.raw(null);
 
 	const portrait = $derived(compact && !sheet);
@@ -526,30 +526,97 @@
 	const cope = $derived(RESILIENCE.filter((id) => chosen.has(id)).length);
 	const name = (id) => labels[id] ?? id.replaceAll('_', ' ');
 
+	function layoutTip() {
+		if (!tip || !tipNode || !root) return;
+		const frame = root.getBoundingClientRect();
+		const card = tipNode.getBoundingClientRect();
+		const minLeft = Math.max(12, frame.left + 12);
+		const maxRight = Math.min(window.innerWidth - 12, frame.right - 12);
+		const minTop = Math.max(12, frame.top + 12);
+		const maxBottom = Math.min(window.innerHeight - 12, frame.bottom - 12);
+		const clampPosition = (value, low, high) => Math.max(low, Math.min(high, value));
+		const x = frame.left + tip.x;
+		const y = frame.top + tip.y;
+		let left;
+		let top;
+
+		if (tip.kind === 'group') {
+			left = clampPosition(x - card.width / 2, minLeft, maxRight - card.width);
+			const below = frame.top + tip.bottom + 12;
+			const above = frame.top + tip.top - card.height - 12;
+			if (below + card.height <= maxBottom) top = below;
+			else if (above >= minTop) top = above;
+			else if (x + 16 + card.width <= maxRight) {
+				left = x + 16;
+				top = clampPosition(y - card.height / 2, minTop, maxBottom - card.height);
+			} else if (x - 16 - card.width >= minLeft) {
+				left = x - 16 - card.width;
+				top = clampPosition(y - card.height / 2, minTop, maxBottom - card.height);
+			} else top = clampPosition(below, minTop, maxBottom - card.height);
+		} else {
+			const right = x + 18;
+			const leftOf = x - 18 - card.width;
+			if (right + card.width <= maxRight) {
+				left = right;
+				top = clampPosition(y - card.height / 2, minTop, maxBottom - card.height);
+			} else if (leftOf >= minLeft) {
+				left = leftOf;
+				top = clampPosition(y - card.height / 2, minTop, maxBottom - card.height);
+			} else {
+				left = clampPosition(x - card.width / 2, minLeft, maxRight - card.width);
+				const below = y + 18;
+				const above = y - card.height - 18;
+				top = below + card.height <= maxBottom ? below :
+					above >= minTop ? above : clampPosition(below, minTop, maxBottom - card.height);
+			}
+		}
+
+		const scaleX = frame.width / root.clientWidth || 1;
+		const scaleY = frame.height / root.clientHeight || 1;
+		tipNode.style.left = `${(left - frame.left) / scaleX}px`;
+		tipNode.style.top = `${(top - frame.top) / scaleY}px`;
+	}
+
+	function attachTip(node) {
+		tipNode = node;
+		layoutTip();
+		const observer = new ResizeObserver(layoutTip);
+		observer.observe(root);
+		observer.observe(node);
+		return () => {
+			observer.disconnect();
+			if (tipNode === node) tipNode = null;
+		};
+	}
+
 	function point(id, node = id && root?.querySelector(`[data-part="${id}"]`)) {
 		hovered = id;
 		onhover(id);
 		if (!id || !hints[id] || !node || !root) return (tip = null);
 		const box = (node.querySelector('[data-anchor]') ?? node).getBoundingClientRect();
 		const frame = root.getBoundingClientRect();
-		const low = box.bottom - frame.top > frame.height * 0.74;
 		tip = {
-			text: portrait ? name(id) : hints[id],
-			left: Math.min(Math.max(box.left + box.width / 2 - frame.left, 140), frame.width - 140),
-			top: low ? box.top - frame.top - 10 : box.bottom - frame.top + 10,
-			above: low
+			id,
+			title: name(id),
+			text: hints[id],
+			kind: node.classList.contains('label') ? 'activity' : 'point',
+			x: box.left + box.width / 2 - frame.left,
+			y: box.top + box.height / 2 - frame.top
 		};
 	}
 
 	function explain(event, group) {
 		const box = event.currentTarget.getBoundingClientRect();
 		const frame = root.getBoundingClientRect();
-		const above = box.top > frame.top + frame.height / 2;
 		tip = {
+			id: group.id,
+			title: group.title,
 			text: guidance[group.id],
-			left: Math.max(140, Math.min(frame.width - 140, box.left + box.width / 2 - frame.left)),
-			top: (above ? box.top - 10 : box.bottom + 10) - frame.top,
-			above
+			kind: 'group',
+			x: box.left + box.width / 2 - frame.left,
+			y: box.top + box.height / 2 - frame.top,
+			top: box.top - frame.top,
+			bottom: box.bottom - frame.top
 		};
 	}
 
@@ -595,11 +662,12 @@
 
 {#snippet button(id, kind, body)}
 	<g
-		class={[kind, chosen.has(id) && 'chosen', (sheet || hovered === id) && 'named', lit.has(id) && 'lit', dropTarget === id && 'drop']}
+		class={[kind, chosen.has(id) && 'chosen', (sheet || hovered === id) && 'named', tip?.id === id && !sheet && 'tip-open', lit.has(id) && 'lit', dropTarget === id && 'drop']}
 		data-part={id}
 		role="button"
 		tabindex="0"
 		aria-label={name(id)}
+		aria-describedby={tip?.id === id && !sheet ? 'foodshed-tip' : undefined}
 		aria-pressed={chosen.has(id)}
 		onclick={() => pick(id)}
 		onkeydown={(event) => press(event, id)}
@@ -636,7 +704,7 @@
 		<circle class="pin" cx={spec.pin[0]} cy={spec.pin[1]} r="3" />
 		<g class="tag" data-anchor transform="translate({spec.tag[0]} {spec.tag[1]}) scale({portrait ? 2.45 : 1})">
 			<circle class="target" r="22" />
-			<rect class="plate" x="-15" y={-plate.h / 2} width={plate.w} height={plate.h} rx="15" />
+			<rect class="plate" x="-15" y={-plate.h / 2} width={plate.w} height={plate.h} />
 			<circle class="mark" r="11" />
 			<path class="sign" d={chosen.has(spec.id) ? 'M-4 0 l3 3.4 l5.4 -6.8' : 'M-4 0 h8 M0 -4 v8'} />
 			{#each text as row, i (i)}
@@ -856,6 +924,7 @@
 					{#if group.title && (!sheet || any)}
 						<text class="title" x={group.at[0]} y={group.at[1]} text-anchor={group.at[2]}
 							role="button" tabindex="0" aria-label={group.title + '. ' + guidance[group.id]}
+							aria-describedby={tip?.id === group.id && !sheet ? 'foodshed-tip' : undefined}
 							onpointerenter={(event) => explain(event, group)}
 							onpointerleave={() => tip = null}
 							onfocus={(event) => explain(event, group)}
@@ -877,10 +946,16 @@
 		</g>
 	</svg>
 
-	{#if tip}
-		<p class={['tip', tip.above && 'above']} style:left="{tip.left}px" style:top="{tip.top}px">
-			{tip.text}
-		</p>
+	{#if tip && !sheet}
+		{#key tip.id}
+			<div {@attach attachTip} id="foodshed-tip" class="tip" role="tooltip">
+				<span class="tip-mark" aria-hidden="true">{chosen.has(tip.id) ? '✓' : '+'}</span>
+				<div class="tip-copy">
+					<strong>{tip.title}</strong>
+					<span>{tip.text}</span>
+				</div>
+			</div>
+		{/key}
 	{/if}
 </div>
 
@@ -1160,7 +1235,7 @@
 	/* Show names on hover, keyboard focus and the static plan export. */
 	.label .stem, .label .pin { stroke: #fff1d9; stroke-width: 1; }
 	.label .pin { fill: #fff1d9; }
-	.tag .target { fill: transparent; stroke: none; }
+	.tag .target { fill: transparent; stroke: none; pointer-events: all; }
 	.tag .plate { fill: #18313f; stroke: #ffdeb4; stroke-width: 1; }
 	.tag text { fill: #fff4df; font-size: 16px; font-weight: 500; }
 	.tag .mark { fill: #193647; stroke: #ffe7c0; stroke-width: 1.4; }
@@ -1175,6 +1250,10 @@
 	.token:not(.named) .label {
 		opacity: 0;
 		pointer-events: none;
+	}
+	.label.tip-open :is(.stem, .pin, .tag),
+	.token.tip-open .label {
+		opacity: 0;
 	}
 	.band {
 		stroke: #f7deea52;
@@ -1257,22 +1336,46 @@
 
 	.tip {
 		position: absolute;
-		z-index: 1;
-		width: max-content;
-		max-width: 270px;
+		z-index: 5;
+		box-sizing: border-box;
+		width: min(270px, calc(100vw - 24px));
 		margin: 0;
-		padding: 6px 10px;
-		border-radius: 8px;
+		padding: 12px;
 		background: var(--ink);
 		color: #fff;
 		font-size: 14px;
 		line-height: 1.35;
-		text-align: center;
+		text-align: left;
 		pointer-events: none;
-		transform: translateX(-50%);
+		display: grid;
+		grid-template-columns: 30px minmax(0, 1fr);
+		align-items: start;
+		column-gap: 12px;
 	}
-	.tip.above {
-		transform: translate(-50%, -100%);
+	.tip-mark {
+		display: grid;
+		align-self: center;
+		width: 30px;
+		height: 30px;
+		place-items: center;
+		border: 1px solid #ffe7c0;
+		background: #193647;
+		color: #ffedc5;
+		font-size: 19px;
+		line-height: 1;
+	}
+	.tip-copy {
+		min-width: 0;
+		display: grid;
+		gap: 5px;
+	}
+	.tip-copy strong {
+		font-size: 15px;
+		font-weight: 650;
+		line-height: 1.2;
+	}
+	.tip-copy span {
+		color: #e4edf0;
 	}
 
 	@keyframes travel {

@@ -1,9 +1,39 @@
 /** A maize kernel opens a moving window onto the live SVG foodshed. */
 import { boundary, CX, CY } from './boundary.js';
+import { angularCoverage } from './reveal-geometry.js';
 
-const { cos, sin, exp, hypot, min, max, PI } = Math;
+const { cos, sin, exp, hypot, min, max, ceil, round, PI } = Math;
 const clamp = (x) => min(1, max(0, x));
 const ease = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
+const visualProgress = (progress) => progress + .8 * progress * (1 - progress);
+
+function smoothBoundary(points) {
+	const samples = [];
+	const count = points.length;
+	const subdivisions = 6;
+	for (let index = 0; index < count; index++) {
+		const before = points[(index + count - 1) % count];
+		const start = points[index];
+		const end = points[(index + 1) % count];
+		const after = points[(index + 2) % count];
+		const startTangent = [(end.dx - before.dx) / 2, (end.dy - before.dy) / 2];
+		const endTangent = [(after.dx - start.dx) / 2, (after.dy - start.dy) / 2];
+		for (let part = 0; part < subdivisions; part++) {
+			const t = part / subdivisions;
+			const t2 = t * t;
+			const t3 = t2 * t;
+			const a = 2 * t3 - 3 * t2 + 1;
+			const b = t3 - 2 * t2 + t;
+			const c = -2 * t3 + 3 * t2;
+			const d = t3 - t2;
+			const dx = a * start.dx + b * startTangent[0] + c * end.dx + d * endTangent[0];
+			const dy = a * start.dy + b * startTangent[1] + c * end.dy + d * endTangent[1];
+			const radius = hypot(dx, dy);
+			samples.push({ dx, dy, ux: dx / radius, uy: dy / radius, angle: Math.atan2(dy, dx) });
+		}
+	}
+	return samples;
+}
 
 // The standalone experience serves these modules directly, including on static hosting.
 const maize = (name) => import(/* @vite-ignore */ `/maize/${name}.js`);
@@ -74,9 +104,11 @@ export function reveal(canvas, finish) {
 	const pickup = board.querySelector('[data-place]');
 	let dragging = null;
 	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-	let cx, cy, width, height, ratio, radius, edge, threshold, kernel, frame;
-	let x, y, tx, ty, held = false, travel = 0, reach = 0, pressure = 0;
-	let last = 0, ending = 0, extent = 0, tilt = 0;
+	const sectors = Array.from({ length: 16 }, () => 0);
+	const reachTaps = Array.from({ length: 16 }, () => 0);
+	let cx, cy, width, height, ratio, radius, edge, threshold, kernel, frame, outline;
+	let x, y, tx, ty, held = false;
+	let last = 0, ending = 0, extent = 0, tilt = 0, edgeDirty = true;
 	const sparks = Array.from({ length: 58 }, (_, i) => ({
 		angle: i * 2.4, distance: 18 + Math.random() * 88, size: .5 + Math.random() * 1.8
 	}));
@@ -91,6 +123,27 @@ export function reveal(canvas, finish) {
 		pickup.style.left = tx + 'px';
 		pickup.style.top = ty + 'px';
 	}
+	function initialRestPosition() {
+		const inset = min(max(32, radius * .95), width * .16, height * .16);
+		const farEdge = max(inset, height - max(136, height * .22));
+		const separation = max(radius * 2.7, threshold * .9);
+		for (let attempt = 0; attempt < 48; attempt++) {
+			const px = inset + Math.random() * max(0, width - inset * 2);
+			const py = inset + Math.random() * max(0, farEdge - inset);
+			if (hypot(px - cx, py - cy) >= separation) return [px, py];
+		}
+		const corners = [
+			[inset, inset],
+			[width - inset, inset],
+			[inset, farEdge],
+			[width - inset, farEdge]
+		];
+		const distant = corners.filter(([px, py]) => hypot(px - cx, py - cy) >= separation);
+		if (distant.length) return distant[Math.floor(Math.random() * distant.length)];
+		return corners.reduce((best, point) =>
+			hypot(point[0] - cx, point[1] - cy) > hypot(best[0] - cx, best[1] - cy) ? point : best
+		);
+	}
 	function measure() {
 		const rect = canvas.getBoundingClientRect();
 		width = rect.width;
@@ -102,15 +155,17 @@ export function reveal(canvas, finish) {
 		cy = middle.y - rect.top;
 		radius = min(67, width * .125, height * .093);
 		threshold = min(245, width * .29, height * .32);
-		edge = boundary.map(([u, v]) => {
+		edge = smoothBoundary(boundary.map(([u, v]) => {
 			const p = new DOMPoint(u, v).matrixTransform(matrix);
 			const dx = p.x - middle.x, dy = p.y - middle.y;
 			const r = hypot(dx, dy);
 			return { dx, dy, ux: dx / r, uy: dy / r };
-		});
+		}));
+		edgeDirty = true;
 		pickup.style.width = pickup.style.height = radius * 1.65 + 'px';
 		if (!held && dragging === null) {
-			restAt(tx ?? width * .26, ty ?? height * (width < height ? .27 : .32));
+			const start = tx === undefined ? initialRestPosition() : [tx, ty];
+			restAt(...start);
 			x = tx;
 			y = ty;
 		}
@@ -138,6 +193,7 @@ export function reveal(canvas, finish) {
 	}
 	function place(px = cx, py = cy) {
 		held = true;
+		edgeDirty = true;
 		canvas.dataset.held = '';
 		// Start measuring the sweep at the actual pointer position on entry.
 		tx = px;
@@ -180,18 +236,45 @@ export function reveal(canvas, finish) {
 		push(px, py, event.type === 'pointermove');
 	}
 	function push(px, py, moved) {
-		const distance = hypot(px - cx, py - cy);
-		// Pressure is strongest on the approached side. Changing direction also opens space.
-		if (moved) travel += hypot(px - tx, py - ty);
+		if (moved) recordSweep(px, py);
 		tx = px;
 		ty = py;
-		const progress = clamp(travel / (threshold * (reduced ? 3.35 : 4.5)));
-		reach = .5 * clamp(distance / threshold) + .5 * progress;
-		if (progress === 1 || (reduced && distance > threshold * .8)) {
+		if (sectors.every((amount) => amount >= 1)) {
 			if (reduced) return finish();
 			ending = performance.now();
 		}
 		schedule();
+	}
+	function recordSweep(px, py) {
+		const dx = px - tx;
+		const dy = py - ty;
+		const distance = hypot(dx, dy);
+		const samples = max(1, ceil(distance / (threshold * .11)));
+		const stride = distance / samples;
+		for (let index = 0; index < samples; index++) {
+			const progress = (index + .5) / samples;
+			const mx = tx + dx * progress - cx;
+			const my = ty + dy * progress - cy;
+			const radial = hypot(mx, my) / threshold;
+			const engagement = clamp((radial - .18) / .7);
+			const angle = Math.atan2(my, mx);
+			const sector = (Math.floor(((angle + PI) / (PI * 2)) * sectors.length) + sectors.length) % sectors.length;
+			// Store the furthest reach of each sweep so departing from it leaves the lobe open.
+			const reachStrength = .45 * engagement;
+			for (let tapIndex = 0; tapIndex < reachTaps.length; tapIndex++) {
+				const tapAngle = -PI + (tapIndex + .5) * (PI * 2 / reachTaps.length);
+				const tapReach = reachStrength * exp(3 * (cos(angle - tapAngle) - 1));
+				if (tapReach > reachTaps[tapIndex]) {
+					reachTaps[tapIndex] = tapReach;
+					edgeDirty = true;
+				}
+			}
+			const next = min(1, sectors[sector] + (stride * engagement) / (threshold * .4));
+			if (next > sectors[sector]) {
+				sectors[sector] = next;
+				edgeDirty = true;
+			}
+		}
 	}
 	function draw(now) {
 		frame = 0;
@@ -206,26 +289,27 @@ export function reveal(canvas, finish) {
 		tilt += (clamp((tx - x) / 55 + .5) - .5 - tilt) * move;
 		x += (tx + (width * .11 - tx) * close - x) * move;
 		y += (ty + (height - 110 - ty) * close - y) * move;
-		pressure += (reach - pressure) * (reduced ? 1 : 1 - exp(-dt / 130));
-		extent += ((held ? .1 + .68 * pressure : 0) - extent) * (reduced ? 1 : 1 - exp(-dt / 165));
-		const distance = max(1, hypot(x - cx, y - cy));
-		const base = radius * (1 + .035 * sin(1.7 * t));
-		const path = held && edge.map(({ dx, dy, ux, uy }, i) => {
-			const dot = ((x - cx) * ux + (y - cy) * uy) / distance;
-			const push = pressure * (.52 * exp(3.2 * (dot - 1)) - .19);
-			const wave = pressure * .034 * sin(i * 6 * PI / edge.length - 2 * t);
-			const weight = close + (1 - close) * clamp(extent + push + wave);
-			const a = cx + ux * base * (1 - weight) + dx * weight;
-			const b = cy + uy * base * (1 - weight) + dy * weight;
-			return a.toFixed(1) + ' ' + b.toFixed(1);
-		});
-		const outline = new Path2D(held ? 'M' + path.join('L') + 'Z' : '');
-		if (held) {
-			stage.style.clipPath = 'path("M' + path.join('L') + 'Z")';
-			stage.style.opacity = ease(extent * 7 + close);
-		} else {
+		const furthest = max(...sectors, ...reachTaps);
+		extent += ((held ? visualProgress(furthest) : 0) - extent) * (reduced ? 1 : 1 - exp(-dt / 165));
+		const base = radius;
+		if (!held) {
+			outline = new Path2D();
 			outline.arc(cx, cy, base, 0, PI * 2);
+		} else if (edgeDirty || ending) {
+			const path = edge.map(({ dx, dy, ux, uy, angle }) => {
+				const local = visualProgress(angularCoverage(angle, sectors));
+				const reach = angularCoverage(angle, reachTaps);
+				const weight = close + (1 - close) * (local + (1 - local) * reach);
+				const a = cx + ux * base * (1 - weight) + dx * weight;
+				const b = cy + uy * base * (1 - weight) + dy * weight;
+				return a.toFixed(1) + ' ' + b.toFixed(1);
+			});
+			const pathData = 'M' + path.join('L') + 'Z';
+			outline = new Path2D(pathData);
+			stage.style.clipPath = 'path("' + pathData + '")';
+			edgeDirty = false;
 		}
+		if (held) stage.style.opacity = ease(.18 + .82 * extent + close);
 		ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 		ctx.clearRect(0, 0, width, height);
 		const glow = ctx.createRadialGradient(x, y, 0, x, y, base * 3.8);
@@ -242,8 +326,10 @@ export function reveal(canvas, finish) {
 		}
 		ctx.strokeStyle = '#fff1c8';
 		ctx.lineWidth = 1.35;
-		ctx.setLineDash([4, 6]);
-		ctx.lineDashOffset = -t * 3 * (1 - close);
+		const circumference = PI * 2 * base;
+		const period = circumference / max(1, round(circumference / 10));
+		ctx.setLineDash(held ? [4, 6] : [period * .4, period * .6]);
+		ctx.lineDashOffset = -t * (held ? 3 : period * .3) * (1 - close);
 		ctx.stroke(outline);
 		for (const spark of sparks) {
 			const a = spark.angle + t * .18;

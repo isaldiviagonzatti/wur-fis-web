@@ -6,8 +6,9 @@
  */
 /** The site's name, for labels and titles; the header shows it as the logo (assets/logo.svg). */
 export const SITE_NAME = 'Foodshed Information Service';
-/** The home page's headline. A sentence, so it keeps its case. */
-export const SITE_SLOGAN = 'Connecting data to plan for food security and system resilience.';
+/** The home page's headline, split for its typographic hierarchy. */
+export const SITE_SLOGAN_PARTS = ['Connecting', 'data', 'for', 'resilient', 'food systems'];
+export const SITE_SLOGAN = SITE_SLOGAN_PARTS.join(' ');
 
 export const PAGES = {
 	yieldForecast: {
