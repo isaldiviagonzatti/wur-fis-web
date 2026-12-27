@@ -23,7 +23,8 @@
   --accent-foreground: var(--brand);
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.92 0.004 286.32);
-  --input: oklch(0.92 0.004 286.32);
+  /* Outline of fields and selects: #8098A6, the lightest slate at 3:1 on white. */
+  --input: color-mix(in srgb, var(--brand-accent) 85%, white);
   --ring: oklch(0.705 0.015 286.067);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
@@ -107,18 +108,19 @@
   --foreground: var(--brand-foreground);
   --card: color-mix(in srgb, var(--brand) 35%, var(--background));
   --card-foreground: var(--brand-foreground);
-  --popover: color-mix(in srgb, var(--brand) 35%, var(--background));
+  /* A step above --surface-tint (50%): popovers and dialogs open over the cards. */
+  --popover: color-mix(in srgb, var(--brand) 62%, var(--background));
   --popover-foreground: var(--brand-foreground);
   --primary: var(--brand-foreground);
   --primary-foreground: var(--brand);
-  --secondary: color-mix(in srgb, var(--brand) 75%, var(--background));
+  --secondary: color-mix(in srgb, var(--brand) 90%, var(--background));
   --secondary-foreground: var(--brand-foreground);
-  --muted: color-mix(in srgb, var(--brand) 75%, var(--background));
+  --muted: color-mix(in srgb, var(--brand) 90%, var(--background));
   --muted-foreground: var(--brand-muted);
   /* Half band colour over the dark page: #192A35. */
   --surface-tint: color-mix(in srgb, var(--brand) 50%, var(--background));
   --surface-tint-strong: color-mix(in srgb, var(--brand) 85%, var(--background));
-  --accent: color-mix(in srgb, var(--brand) 75%, var(--background));
+  --accent: color-mix(in srgb, var(--brand) 90%, var(--background));
   --accent-foreground: var(--brand-foreground);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);

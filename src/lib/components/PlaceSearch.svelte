@@ -89,7 +89,7 @@
 				onblur={() => setTimeout(() => (open = false), 150)}
 				{placeholder}
 				aria-label="Find a place"
-				class="h-8 w-full rounded-md border border-border bg-background pr-7 pl-2 text-sm outline-none focus:border-primary"
+				class="h-8 w-full rounded-md border border-input bg-background pr-7 pl-2 text-sm outline-none focus:border-primary"
 			/>
 			{#if query && !busy}
 				<SearchClearButton onclick={clearQuery} />
