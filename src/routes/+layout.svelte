@@ -61,22 +61,18 @@
 
 <style>
 	/* The home page always uses the dark theme's colours. In light mode its page is
-	   the brand band's slate instead of black, with lines to match at both ends. */
+	   a mid slate instead of black, on which the header, the headline, the cards and
+	   the footer are the band's dark slate. The 5% Mist gives the headline 3.1:1. */
 	.home-page {
 		background-color: var(--background);
 		color: var(--foreground);
 	}
 
 	:global(html:not(.dark)) .home-page {
-		--background: var(--brand);
-		--surface-tint: color-mix(in srgb, var(--brand-muted) 12%, var(--brand));
-		--scrollbar-thumb: color-mix(in oklab, var(--brand-muted) 35%, transparent);
-		--scrollbar-thumb-hover: color-mix(in oklab, var(--brand-muted) 50%, transparent);
-	}
-
-	/* The footer is the same slate, so the header's line sets it off here. */
-	:global(html:not(.dark)) .home-page :global(footer) {
-		border-top: 3px solid var(--brand-accent);
+		--background: color-mix(in srgb, var(--brand-muted) 5%, var(--brand-accent));
+		--surface-tint: var(--brand);
+		--scrollbar-thumb: color-mix(in oklab, var(--brand-foreground) 45%, transparent);
+		--scrollbar-thumb-hover: color-mix(in oklab, var(--brand-foreground) 65%, transparent);
 	}
 
 	/* The page scrollbar sits on the shell background behind the planner. */

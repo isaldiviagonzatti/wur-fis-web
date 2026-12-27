@@ -1,7 +1,7 @@
 /**
  * Navigation data: every page's title and description, which the page shows
- * at its top (`PageIntro`), the home page shows as cards, and the header and
- * footer link to. There are no section overview pages: each page introduces
+ * at its top (`PageIntro`), and its short subtitle, which the home page shows
+ * under the title on a card. The header and footer link to the same pages. There are no section overview pages: each page introduces
  * itself.
  */
 /** The site's name, for labels and titles; the header shows it as the logo (assets/logo.svg). */
@@ -33,6 +33,7 @@ export const PAGES = {
 	cropStatistics: {
 		href: '/data-explorer/crop-statistics',
 		title: 'Crop Statistics',
+		subtitle: 'Reported yield, production and harvested area',
 		description:
 			'See reported yield, production, and harvested area by country and region. Also includes information about how our crop model performs against reported statistics.'
 	},
@@ -48,12 +49,14 @@ export const PAGES = {
 	cropCalendars: {
 		href: '/data-explorer/crop-calendars',
 		title: 'Crop Calendars',
+		subtitle: 'When major crops are sown and harvested',
 		description:
 			'Sowing and harvest timing for major crops by agro-ecological zone.'
 	},
 	environment: {
 		href: '/data-explorer/environment',
 		title: 'Environment',
+		subtitle: 'Topography, water, soils and land cover',
 		comingSoon: true,
 		description:
 			'Spatial environmental layers used in our analysis, including topography, hydrology, soils, and land cover and use.'
@@ -61,16 +64,20 @@ export const PAGES = {
 	climate: {
 		href: '/data-explorer/climate',
 		title: 'Climate',
+		subtitle: 'Long-term averages, variability and future scenarios',
 		comingSoon: true,
 		description:
 			'Climatology layers covering long-term averages and variability of temperature, precipitation, radiation, and wind, as well as climate change scenarios.'
 	}
 };
 
-// The order of PAGES is the order of the home cards.
-export const HOME_NAV_ITEMS = Object.values(PAGES);
-/** The home card that takes a column of its own beside the others on wide screens. */
-export const HOME_FEATURE = PAGES.planner;
+const live = (items) => items.filter((item) => !item.comingSoon);
+
+/** The home cards, in the order of PAGES, those that can be opened first. */
+export const HOME_NAV_ITEMS = [
+	...live(Object.values(PAGES)),
+	...Object.values(PAGES).filter((item) => item.comingSoon)
+];
 export const FOODSHED_NAV_ITEMS = [PAGES.planner, PAGES.atlas];
 export const DATA_EXPLORER_NAV_ITEMS = [
 	PAGES.cropStatistics,
@@ -95,8 +102,6 @@ export const SITE_NAV = [
 ];
 
 export const SOURCE_CODE_URL = 'https://git.wur.nl/phd-isaldiviagonzatti/fis-web';
-
-const live = (items) => items.filter((item) => !item.comingSoon);
 
 /** Link columns of the site footer: only pages that are live. */
 export const FOOTER_COLUMNS = [

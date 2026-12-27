@@ -5,7 +5,7 @@
 <script>
 	import NavigationCardGrid from '$lib/components/NavigationCardGrid.svelte';
 	import FoodshedContour from '$lib/components/FoodshedContour.svelte';
-	import { HOME_FEATURE, HOME_NAV_ITEMS, SITE_SLOGAN, SITE_SLOGAN_PARTS } from '$lib/navigation.js';
+	import { HOME_NAV_ITEMS, SITE_SLOGAN, SITE_SLOGAN_PARTS } from '$lib/navigation.js';
 	const [lead, data, forWord, resilient, foodSystems] = SITE_SLOGAN_PARTS;
 </script>
 
@@ -22,10 +22,9 @@
 	</div>
 </header>
 
-<!-- Wide enough for four card columns: three for the data pages, one for the planner. -->
 <div class="px-page pb-12">
 	<!-- Cards -->
-	<NavigationCardGrid items={HOME_NAV_ITEMS} feature={HOME_FEATURE} />
+	<NavigationCardGrid items={HOME_NAV_ITEMS} />
 </div>
 
 <style>
@@ -37,6 +36,13 @@
 		min-height: clamp(13.5rem, 39vw, 36.875rem);
 		padding-block: 2rem;
 		overflow: clip;
+	}
+
+	/* On light mode's mid slate the headline is dark, like the header, and its
+	   light words are Ice: Mist is too faint there. */
+	:global(html:not(.dark)) .home-hero {
+		--foreground: var(--brand);
+		--muted-foreground: var(--brand-foreground);
 	}
 
 	.hero-slogan-wrap {
@@ -63,14 +69,14 @@
 	.hero-lead, .hero-big, .hero-mid { line-height: .74; }
 
 	.hero-lead {
-		font-size: 8.275em;
+		font-size: 8.22em;
 		font-weight: 300;
 		letter-spacing: .02em;
 		margin-inline-start: -.064em;
 		color: var(--muted-foreground);
 	}
 
-	.hero-data { color: var(--foreground); }
+	.hero-data { font-weight: 500; color: var(--foreground); }
 
 	.hero-big, .hero-mid {
 		letter-spacing: -.035em;

@@ -1,52 +1,44 @@
 <!--
-  NavigationCardGrid — reusable linked card grid for route landing pages.
+  NavigationCardGrid — reusable linked card grid for route landing pages, each
+  card a page's title and subtitle.
   An item marked `comingSoon` shows a badge and no link, so an unfinished
-  section cannot be opened. On wide screens the `feature` item takes a fourth
-  column of its own, spanning the two rows of three that the other six fill;
-  elsewhere it keeps its place in `items`.
+  section cannot be opened. On wide screens the pages that can be opened sit
+  three to a row and the unfinished ones four, so three and four fill two rows.
 -->
 <script>
 	import { Badge } from '$lib/components/ui/badge';
-	import {
-		Card,
-		CardContent,
-		CardDescription,
-		CardHeader,
-		CardTitle
-	} from '$lib/components/ui/card';
+	import { Card, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 
-	let { items = [], feature = null } = $props();
+	let { items = [] } = $props();
 </script>
 
-<div class={['grid gap-5 sm:grid-cols-2', feature && 'xl:grid-cols-4']}>
+<div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-12">
 	{#each items as item (item.href)}
 		<!-- Set off by a shade, not a frame line. -->
 		<Card
 			class={[
 				'rounded-md border-0 bg-surface-tint',
-				item === feature && 'xl:col-start-4 xl:row-span-2 xl:row-start-1'
+				item.comingSoon ? 'xl:col-span-3' : 'xl:col-span-4'
 			]}
 		>
-			<CardHeader>
-				<CardTitle class="site-title">
+			<CardHeader class="gap-2.5" style="padding: 1.5rem;">
+				<CardTitle class="site-title text-2xl leading-tight">
 					{#if item.comingSoon}
-						<span class="flex flex-wrap items-center gap-2">
-							{item.title}
-							<Badge variant="outline" class="normal-case">Coming soon</Badge>
-						</span>
+						{item.title}
 					{:else}
-						<a href={item.href} class="underline underline-offset-4 hover:text-muted-foreground">
+						<a
+							href={item.href}
+							class="underline decoration-2 underline-offset-[6px] hover:text-muted-foreground"
+						>
 							{item.title}
 						</a>
 					{/if}
 				</CardTitle>
-				{#if item.subtitle}
-					<CardDescription>{item.subtitle}</CardDescription>
+				<CardDescription class="text-lg leading-snug text-balance">{item.subtitle}</CardDescription>
+				{#if item.comingSoon}
+					<Badge variant="outline" class="mt-1 text-sm">Coming soon</Badge>
 				{/if}
 			</CardHeader>
-			<CardContent>
-				<p class="text-sm text-muted-foreground">{item.description}</p>
-			</CardContent>
 		</Card>
 	{/each}
 </div>

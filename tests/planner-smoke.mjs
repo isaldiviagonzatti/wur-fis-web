@@ -871,18 +871,30 @@ await slogan.waitFor();
 check('the homepage uses the three optically aligned Inter headline lines', await slogan.evaluate(async (node) => {
 	const main = document.querySelector('main');
 	const expected = ['CONNECTING DATA FOR', 'RESILIENT', 'FOOD SYSTEMS'];
-	await Promise.all([document.fonts.load('300 48px "Inter Variable"'), document.fonts.load('800 48px "Inter Variable"')]);
+	await Promise.all([300, 500, 800].map((weight) => document.fonts.load(`${weight} 48px "Inter Variable"`)));
 	const pen = document.createElement('canvas').getContext('2d');
 	const edges = [...node.children].map((line, index) => {
 		const style = getComputedStyle(line);
 		// Measured large: at phone sizes Chromium rounds each letter to whole pixels.
-		pen.font = `${style.fontWeight} ${parseFloat(style.fontSize) * 10}px ${style.fontFamily}`;
+		const setWeight = (weight) => (pen.font = `${weight} ${parseFloat(style.fontSize) * 10}px ${style.fontFamily}`);
 		pen.letterSpacing = `${parseFloat(style.letterSpacing) * 10}px`;
 		const x = line.getBoundingClientRect().left;
 		const text = line.innerText.trim();
-		const ink = pen.measureText(text);
+		// "DATA" is heavier than the rest of its line.
+		const word = line.querySelector('.hero-data');
+		const [before, after] = word ? text.split(word.innerText) : ['', text];
+		let start = 0;
+		if (word) {
+			setWeight(style.fontWeight);
+			start = pen.measureText(before).width;
+			setWeight(getComputedStyle(word).fontWeight);
+			start += pen.measureText(word.innerText).width;
+		}
+		setWeight(style.fontWeight);
+		const first = pen.measureText(before || after);
+		const last = pen.measureText(after);
 		return { correct: text === expected[index] && style.fontWeight === (index === 0 ? '300' : '800'),
-			left: x - ink.actualBoundingBoxLeft / 10, right: x + ink.actualBoundingBoxRight / 10 };
+			left: x - first.actualBoundingBoxLeft / 10, right: x + (start + last.actualBoundingBoxRight) / 10 };
 	});
 	const spread = (side) => Math.max(...edges.map((line) => line[side])) - Math.min(...edges.map((line) => line[side]));
 	return main.scrollWidth === main.clientWidth && getComputedStyle(node).whiteSpace === 'nowrap' &&
@@ -1000,6 +1012,15 @@ check('a pinch dents one side and grows a bulge elsewhere', dentDepth > 30 && bu
 	`dent ${Math.round(dentDepth)} px, bulge ${bulge.toFixed(2)} of the mean radius`);
 const kept = Math.max(...directions.map((angle) => Math.abs(change(released, angle))));
 check('the landing blob keeps its new shape just after the pointer leaves', kept > .1, `${kept.toFixed(2)}`);
+const isDark = () => home.evaluate(() => document.documentElement.classList.contains('dark'));
+await home.getByRole('button', { name: 'Switch to dark mode' }).click();
+await home.reload();
+await home.getByRole('button', { name: 'Switch to light mode' }).waitFor();
+const darkAfterReload = await isDark();
+await home.getByRole('button', { name: 'Switch to light mode' }).click();
+await home.reload();
+await home.getByRole('button', { name: 'Switch to dark mode' }).waitFor();
+check('the theme choice survives a reload', darkAfterReload && !(await isDark()));
 await home.close();
 
 // Recreate the partially swept edge that previously formed a sharp notch.

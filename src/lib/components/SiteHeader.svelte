@@ -17,7 +17,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import logo from '$lib/assets/logo.svg?url';
 	import { SITE_NAME, SITE_NAV } from '$lib/navigation.js';
-	import { theme } from '$lib/theme.svelte.js';
+	import { theme, toggleTheme } from '$lib/theme.svelte.js';
 
 	let { showThemeSwitch = true } = $props();
 	let menuOpen = $state(false);
@@ -49,11 +49,6 @@
 		const path = page.url.pathname;
 		return path === href || path.startsWith(`${href}/`);
 	}
-
-	function toggleDarkMode() {
-		theme.dark = !theme.dark;
-		document.documentElement.classList.toggle('dark', theme.dark);
-	}
 </script>
 
 <svelte:window onkeydown={(event) => event.key === 'Escape' && (menuOpen = false)} />
@@ -63,7 +58,7 @@
 {/snippet}
 
 <header
-	class="site-title relative z-40 shrink-0 border-b-[3px] border-brand-accent bg-brand text-brand-foreground"
+	class="site-title relative z-40 shrink-0 bg-brand text-brand-foreground"
 	style="height: var(--header-height);"
 >
 	<!-- Three columns, the outer two of equal width, so the sections sit in the
@@ -108,7 +103,7 @@
 							<!-- The gap from the 2rem trigger, centred in the bar, down to the
 							     bar's bottom edge, so the list opens just under the bar at any height. -->
 							<NavigationMenu.Content
-								class="absolute top-full left-0 pt-[calc(var(--header-height)/2_-_0.875rem)]"
+								class="absolute top-full left-0 pt-[calc(var(--header-height)/2_-_1rem)]"
 							>
 								<ul
 									class="min-w-52 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
@@ -147,7 +142,7 @@
 					class={barButtonClass}
 					aria-label={theme.dark ? 'Switch to light mode' : 'Switch to dark mode'}
 					title={theme.dark ? 'Light mode' : 'Dark mode'}
-					onclick={toggleDarkMode}
+					onclick={toggleTheme}
 				>
 					{#if theme.dark}<Sun size={16} />{:else}<Moon size={16} />{/if}
 				</button>

@@ -140,9 +140,10 @@
 		pointer-events: none;
 	}
 
-	/* The slate page of light mode is lighter than the black of dark mode. */
+	/* Light mode's page is mid slate, and its headline dark, so there the shape is white. */
 	:global(html:not(.dark)) .foodshed-contour {
-		opacity: 0.85;
+		color: var(--brand-foreground);
+		opacity: 0.78;
 	}
 
 	.foodshed-contour__path {
